@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-// Import Chord Libraries - Adjusted paths for being inside js/ folder
 import { OPEN_CHORDS } from './chords/open.js';
 import { BARRE_CHORDS } from './chords/barre.js';
 import { TRIAD_CHORDS } from './chords/triads.js';
 import { TETRAD_CHORDS } from './chords/tetrads.js';
+
+import { GuitarModel } from './guitar.js';
+import { GuitarHand, FINGER_COLORS } from './hand.js';
+import { SoundManager } from './audio.js';
+import { renderChordSVG, getBeginnerTip } from './diagram.js';
 
 // ==========================================
 // TRANSLATION MANAGER
@@ -14,167 +19,130 @@ const TranslationManager = {
     lang: 'es',
     dict: {
         en: {
-            title: "🎸 Hand Simulator",
-            "beginner": "🎓 Beginner",
-            "advanced": "🚀 Advanced",
-            add_custom: "➕ Add Custom",
-            finger_pos: "📍 Finger Positions",
-            hand_adj: "🛠 Hand Adjustment",
-            save_offset: "Save Offset",
-            reset_lib: "Reset Library to Defaults",
-            reloads: "(Reloads from js/chords/ folders)",
-            chord_editor: "Chord Editor",
-            chord_name: "Chord Name",
-            tags_lbl: "Tags",
-            save_changes: "Save Changes",
-            delete: "Delete",
-            manage_lib: "Manage Library",
-            // Dynamic
-            saved: "Saved!",
-            del_confirm: "Delete ",
-            reset_confirm: "Reset entire library to defaults?",
-            name_req: "Chord Name is required!",
-            "All": "All",
-            
-            // Tags
-            "Barre": "Barre", "Open": "Open", "Major": "Major", "Minor": "Minor", 
-            "E-Shape": "E-Shape", "A-Shape": "A-Shape", "Em-Shape": "Em-Shape", "Am-Shape": "Am-Shape", 
-            "Triad": "Triad", "Tetrad": "Tetrad",
-            "Root-Pos": "Root Pos", "1st-Inv": "1st Inv", "2nd-Inv": "2nd Inv",
-            "beginner": "🎓 Beginner",
-            // Chord Types
-            "m": "m", "7": "7", "Maj7": "Maj7", "mMaj7": "mMaj7",
-            "dim": "dim", "dim7": "dim7", "aug": "aug",
-            "m7": "m7", "m7b5": "m7b5", "6": "6", "m6": "m6",
-            "sus2": "sus2", "sus4": "sus4",
-            // Barre shape tags
-            "Em7-Shape": "Em7-Shape", "Am7-Shape": "Am7-Shape",
-            "EMaj7-Shape": "EMaj7-Shape", "AMaj7-Shape": "AMaj7-Shape"
+            title: '🎸 Hand Simulator',
+            beginner: '🎓 Beginner',
+            advanced: '🚀 Advanced',
+            strum: 'Strum',
+            arpeggio: 'Arpeggio',
+            view_lbl: 'View:',
+            view_front: 'Front',
+            view_pov: 'Player',
+            view_thumb: 'Thumb',
+            view_top: 'Chart',
+            hand_solid: '🖐️ Solid',
+            hand_ghost: '👻 X-Ray',
+            hand_hidden: '🙈 Hidden',
+            f_index: 'Index',
+            f_middle: 'Middle',
+            f_ring: 'Ring',
+            f_pinky: 'Pinky',
+            f_thumb: 'Thumb',
+            drag_hint: 'Drag to rotate · Scroll to zoom',
+            All: 'All',
+            Barre: 'Barre', Open: 'Open', Major: 'Major', Minor: 'Minor',
+            'E-Shape': 'E-Shape', 'A-Shape': 'A-Shape', 'Em-Shape': 'Em-Shape', 'Am-Shape': 'Am-Shape',
+            Triad: 'Triad', Tetrad: 'Tetrad',
+            'Root-Pos': 'Root Pos', '1st-Inv': '1st Inv', '2nd-Inv': '2nd Inv', '3rd-Inv': '3rd Inv',
+            m: 'm', '7': '7', Maj7: 'Maj7', mMaj7: 'mMaj7',
+            dim: 'dim', dim7: 'dim7', aug: 'aug',
+            m7: 'm7', m7b5: 'm7b5', '6': '6', m6: 'm6',
+            sus2: 'sus2', sus4: 'sus4',
+            'Em7-Shape': 'Em7-Shape', 'Am7-Shape': 'Am7-Shape',
+            'EMaj7-Shape': 'EMaj7-Shape', 'AMaj7-Shape': 'AMaj7-Shape'
         },
         es: {
-            title: "🎸 Simulador de Mano",
-            add_custom: "➕ Añadir Personalizado",
-            finger_pos: "📍 Posición de Dedos",
-            hand_adj: "🛠 Ajuste de Mano",
-            save_offset: "Guardar Pos.",
-            reset_lib: "Restaurar Biblioteca",
-            reloads: "(Recarga desde carpetas js/chords/)",
-            chord_editor: "Editor de Acordes",
-            chord_name: "Nombre del Acorde",
-            tags_lbl: "Etiquetas",
-            save_changes: "Guardar Cambios",
-            delete: "Eliminar",
-            manage_lib: "Gestionar Librería",
-            // Dynamic
-            saved: "Guardado!",
-            del_confirm: "Eliminar ",
-            reset_confirm: "¿Restaurar biblioteca completa a valores por defecto?",
-            name_req: "¡Se requiere nombre del Acorde!",
-            "All": "Todos",
-            
-            // Tags
-            "Barre": "Cejilla", "Open": "Abierto", "Major": "Mayor", "Minor": "Menor", 
-            "E-Shape": "Forma-Mi", "A-Shape": "Forma-La", "Em-Shape": "Forma-Mim", "Am-Shape": "Forma-Lam", 
-            "Triad": "Tríada", "Tetrad": "Cuatríada",
-            "Root-Pos": "Pos-Raíz", "1st-Inv": "1ª Inv", "2nd-Inv": "2ª Inv",
-            "7th": "7ª", "dim": "Disminuido", "aug": "Aumentado", "Maj7": "Maj7", "m7": "m7",
-            "beginner": "🎓 Principiante",
-            "advanced": "🚀 Avanzado",
-            // Chord Types
-            "m": "m", "7": "7", "mMaj7": "mMaj7",
-            "dim7": "dim7", "m7b5": "m7b5", "6": "6", "m6": "m6",
-            "sus2": "sus2", "sus4": "sus4",
-            // Barre shape tags
-            "Em7-Shape": "Forma-Mim7", "Am7-Shape": "Forma-Lam7",
-            "EMaj7-Shape": "Forma-MiMaj7", "AMaj7-Shape": "Forma-LaMaj7"
+            title: '🎸 Simulador de Mano',
+            beginner: '🎓 Principiante',
+            advanced: '🚀 Avanzado',
+            strum: 'Rasguear',
+            arpeggio: 'Arpegio',
+            view_lbl: 'Vista:',
+            view_front: 'Frontal',
+            view_pov: 'Guitarrista',
+            view_thumb: 'Pulgar',
+            view_top: 'Diagrama',
+            hand_solid: '🖐️ Sólida',
+            hand_ghost: '👻 Rayos X',
+            hand_hidden: '🙈 Oculta',
+            f_index: 'Índice',
+            f_middle: 'Medio',
+            f_ring: 'Anular',
+            f_pinky: 'Meñique',
+            f_thumb: 'Pulgar',
+            drag_hint: 'Arrastra para rotar · Rueda para zoom',
+            All: 'Todos',
+            Barre: 'Cejilla', Open: 'Abierto', Major: 'Mayor', Minor: 'Menor',
+            'E-Shape': 'Forma-Mi', 'A-Shape': 'Forma-La', 'Em-Shape': 'Forma-Mim', 'Am-Shape': 'Forma-Lam',
+            Triad: 'Tríada', Tetrad: 'Cuatríada',
+            'Root-Pos': 'Pos-Raíz', '1st-Inv': '1ª Inv', '2nd-Inv': '2ª Inv', '3rd-Inv': '3ª Inv',
+            '7th': '7ª', dim: 'Disminuido', aug: 'Aumentado', Maj7: 'Maj7', m7: 'm7',
+            m: 'm', '7': '7', mMaj7: 'mMaj7',
+            dim7: 'dim7', m7b5: 'm7b5', '6': '6', m6: 'm6',
+            sus2: 'sus2', sus4: 'sus4',
+            'Em7-Shape': 'Forma-Mim7', 'Am7-Shape': 'Forma-Lam7',
+            'EMaj7-Shape': 'Forma-MiMaj7', 'AMaj7-Shape': 'Forma-LaMaj7'
         }
     },
 
     setLang(lang) {
         this.lang = lang;
-        
-        // Update Buttons
+
         const btnEn = document.getElementById('lang-en');
         const btnEs = document.getElementById('lang-es');
-        if(btnEn) btnEn.style.opacity = lang === 'en' ? 1 : 0.5;
-        if(btnEs) btnEs.style.opacity = lang === 'es' ? 1 : 0.5;
+        if (btnEn) btnEn.classList.toggle('active', lang === 'en');
+        if (btnEs) btnEs.classList.toggle('active', lang === 'es');
 
-        // Update Static Text
         document.querySelectorAll('[data-i18n]').forEach(el => {
             const key = el.getAttribute('data-i18n');
-            if(this.dict[lang][key]) {
-                 el.textContent = this.dict[lang][key];
+            if (this.dict[lang][key]) {
+                el.textContent = this.dict[lang][key];
             }
         });
-        
-        // Update Beginner Button text manually if needed
-        const bgBtn = document.getElementById('beginner-btn');
-        if(bgBtn) {
-           bgBtn.innerHTML = this.t(uiManager.beginnerMode ? "beginner" : "advanced");
-        }
 
-        // Re-render Components
-        uiManager.renderSelectors(); // This will refresh the filter names
-        if(GuitarApp.currentChordName) uiManager.renderDiagram(GuitarApp.currentChordName);
+        uiManager.refreshDynamicLabels();
+        uiManager.renderSelectors();
+        if (GuitarApp.currentChordName) {
+            const monitor = document.getElementById('chord-monitor');
+            if (monitor) monitor.textContent = this.translateChordName(GuitarApp.currentChordName);
+            uiManager.renderDiagram(GuitarApp.currentChordName);
+        }
     },
 
     t(key) {
-        // Case-insensitive fallback for keys generally, or explicit mappings
         const val = this.dict[this.lang][key];
-        if(val) return val;
-        
-        // Lowercase fallback? 
-        if(key === 'minor') return this.dict[this.lang]['Minor'] || 'minor';
-        
+        if (val) return val;
+        if (key === 'minor') return this.dict[this.lang]['Minor'] || 'minor';
         return key;
     },
 
     translateRoot(root) {
-        if(this.lang === 'en') return root;
-        const notes = { 'C': 'Do', 'D': 'Re', 'E': 'Mi', 'F': 'Fa', 'G': 'Sol', 'A': 'La', 'B': 'Si' };
-        
-        // Handle accientals
-        let note = root[0];
-        let acc = root.length > 1 ? root.substring(1) : '';
-        
-        if (notes[note]) return notes[note] + acc;
-        return root;
+        if (this.lang === 'en') return root;
+        const notes = { C: 'Do', D: 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
+        const note = root[0];
+        const acc = root.length > 1 ? root.substring(1) : '';
+        return notes[note] ? notes[note] + acc : root;
     },
 
-    // Convert Chord Name to Target Lang
     translateChordName(name) {
-        if(this.lang === 'en') return name;
-
-        // Simple parser for Latin Notation
+        if (this.lang === 'en') return name;
         let translated = name;
-        
-        const notes = { 'C': 'Do', 'D': 'Re', 'E': 'Mi', 'F': 'Fa', 'G': 'Sol', 'A': 'La', 'B': 'Si' };
-        
-        // 1. Replace Roots
-        // Sort keys by length DESC to match 'Bb' before 'B'
-        const sortedNotes = Object.keys(notes).sort((a,b) => b.length - a.length);
-        
-        for(let note of sortedNotes) {
-            const regex = new RegExp(`^${note}`, ''); 
-            if(translated.match(regex)) {
-                // Check next char to ensure we don't match B in Bb again if we missed it
-                const next = translated[note.length];
-                if(next !== '#' && next !== 'b') {
-                    translated = translated.replace(regex, notes[note]);
-                    break;
-                }
-            }
+        const notes = { C: 'Do', D: 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
+
+        const first = translated[0];
+        if (notes[first]) {
+            const next = translated[1];
+            const acc = (next === '#' || next === 'b') ? next : '';
+            translated = notes[first] + acc + translated.substring(1 + acc.length);
         }
 
-        // 2. Replace Terms 
-        translated = translated.replace('(Open)', '(Abierto)');
-        translated = translated.replace('Open', 'Abierto');
-        translated = translated.replace('Barre', 'Cejilla');
-        translated = translated.replace('Triad', 'Tríada');
-        translated = translated.replace('Tetrad', 'Cuatríada');
-        translated = translated.replace('Root', 'Raíz');
-        translated = translated.replace('Inv', 'Inv'); // Same
-        translated = translated.replace(/(\d+)fr/, '$1tr'); // 3fr -> 3tr
+        translated = translated
+            .replace('(Open)', '(Abierto)')
+            .replace('Open', 'Abierto')
+            .replace('Barre', 'Cejilla')
+            .replace('Triad', 'Tríada')
+            .replace('Tetrad', 'Cuatríada')
+            .replace('Root', 'Raíz')
+            .replace(/(\d+)fr/, '$1tr');
 
         return translated;
     }
@@ -189,122 +157,15 @@ const DEFAULTS = {
         ...OPEN_CHORDS,
         ...BARRE_CHORDS,
         ...TRIAD_CHORDS,
-        ...TETRAD_CHORDS,
-    },
-    offsets: {
-        // Generic Open Chords
-        'C Open': { x: 0, y: 0 },
-        'A Open': { x: -1, y: 0.4 },
-        'G Open': { x: -0.3, y: 1 },
-        'E Open': { x: -0.1, y: 0.8 },
-        'D Open': { x: -1, y: 0 },
-        'Am Open': { x: 0, y: 0 },
-        'Em Open': { x: 0, y: 0 },
-        'Dm Open': { x: 0, y: 0 }
+        ...TETRAD_CHORDS
     }
 };
 
 const LibraryManager = {
-    data: { chords: {}, offsets: {} },
+    data: { chords: {} },
 
     async init() {
-         this.data.chords = JSON.parse(JSON.stringify(DEFAULTS.chords));
-         this.data.offsets = JSON.parse(JSON.stringify(DEFAULTS.offsets));
-    }
-};
-
-// ==========================================
-// SOUND MANAGER
-// ==========================================
-const SoundManager = {
-    ctx: null,
-    muted: false,
-    
-    init() {
-        if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
-            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-        }
-    },
-
-    toggleMute() {
-        this.muted = !this.muted;
-        // Resume context on unmute if suspended
-        if(!this.muted && this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume();
-        }
-        return this.muted;
-    },
-
-    playNote(freq, delay) {
-        if (this.muted || !this.ctx) return;
-        
-        const t = this.ctx.currentTime + delay;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        const filter = this.ctx.createBiquadFilter();
-
-        osc.type = 'sawtooth';
-        osc.frequency.value = freq;
-
-        filter.type = "lowpass";
-        filter.Q.value = 1;
-
-        // Chain
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(this.ctx.destination);
-
-        // Filter Envelope (Pluck brightness)
-        filter.frequency.setValueAtTime(freq * 3, t);
-        filter.frequency.exponentialRampToValueAtTime(freq, t + 0.4);
-
-        // Gain Envelope
-        gain.gain.setValueAtTime(0, t);
-        gain.gain.linearRampToValueAtTime(0.15, t + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 2.0);
-
-        osc.start(t);
-        osc.stop(t + 2.5);
-    },
-
-    playChord(name) {
-        if (this.muted) return;
-        this.init();
-        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
-        
-        const data = LibraryManager.data.chords[name];
-        if (!data) return;
-
-        // Base Frequencies for Standard Tuning (Low E to High E: Strings 6 to 1)
-        const stringBaseFreqs = [82.41, 110.00, 146.83, 196.00, 246.94, 329.63];
-        
-        const positions = data.positions || data;
-        let delay = 0;
-
-        // Strum down (6 to 1) - Fast
-        for(let s=6; s>=1; s--) {
-             const pos = positions.find(p => p.string === s);
-             if(pos && pos.fret >= -1) { 
-                 if (pos.fret >= 0) {
-                     const base = stringBaseFreqs[6-s];
-                     const freq = base * Math.pow(2, pos.fret / 12);
-                     this.playNote(freq, delay);
-                     delay += 0.04;
-                 }
-             }
-        }
-
-        // Arpeggio - Individual notes ascending (after pause)
-        let arpDelay = delay + 0.5; // Start 0.5s after strum finishes
-        for(let s=6; s>=1; s--) {
-             const pos = positions.find(p => p.string === s);
-             if(pos && pos.fret >= 0) {
-                 const base = stringBaseFreqs[6-s];
-                 const freq = base * Math.pow(2, pos.fret / 12);
-                 this.playNote(freq, arpDelay);
-                 arpDelay += 0.3; // Slower individual notes
-             }
-        }
+        this.data.chords = JSON.parse(JSON.stringify(DEFAULTS.chords));
     }
 };
 
@@ -312,549 +173,345 @@ const SoundManager = {
 // 3D SCENE & ENGINE
 // ==========================================
 const GuitarApp = {
-    scene: null, camera: null, renderer: null, controls: null,
-    neckGroup: null, handGroup: null, markerGroup: null,
-    fingers: [], knucklePositions: [],
-    currentChordName: null,
-    handOffset: new THREE.Vector3(),
-    palmPosition: new THREE.Vector3(-4, -1, 1.5), // Base Palm Pos
-    fingerTargets: [null, null, null, null],
-    
-    // Animation State
-    actualFingerPositions: [],
-    actualKnucklePositions: [],
-    transitionSpeed: 0.15,
+    scene: null,
+    camera: null,
+    renderer: null,
+    controls: null,
+    clock: new THREE.Clock(),
 
-    // Configs
-    strings: [],
-    fretPositions: [], 
-    stringColors: [0xe8e8e8, 0xe0e0e0, 0xd8d8d8, 0xb8b8b8, 0xa8a8a8, 0x989898],
-    fingerColors: [0x00ffff, 0xffff00, 0xff8800, 0xff88ff],
-    skinTones: [0xf5c9a6, 0xf2c4a0, 0xf0c19a, 0xeebb94],
-    fingerConfigs: [
-        { offset: new THREE.Vector3(-0.35, 0, 0), lengths: [0.5, 0.4, 0.3] },   // Index
-        { offset: new THREE.Vector3(-0.10, 0, 0), lengths: [0.58, 0.45, 0.32] },  // Middle
-        { offset: new THREE.Vector3(0.15, 0, 0), lengths: [0.54, 0.42, 0.3] },   // Ring
-        { offset: new THREE.Vector3(0.40, 0, 0), lengths: [0.44, 0.35, 0.26] }   // Pinky
-    ],
+    guitar: null,
+    hand: null,
+    markerGroup: null,
+
+    currentChordName: null,
+    currentView: 'pov',
+
+    // Smooth camera preset animation
+    cameraAnim: null,
 
     init() {
-        // Setup Three.js Scene
+        // Scene with deep studio gradient feel
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0x1a1a2e);
+        this.scene.background = new THREE.Color(0x0f172a);
+        this.scene.fog = new THREE.Fog(0x0f172a, 18, 42);
 
-        this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-        
-        const isMobile = window.innerWidth <= 768;
-        if (isMobile) {
-            this.camera.position.set(-0.5, 10.5, 6.0);
-        } else {
-            this.camera.position.set(-0.5, 8.0, 4.0);
-        }
+        this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 100);
 
-        this.renderer = new THREE.WebGLRenderer({ antialias: true });
+        // Renderer with modern physically-based tone mapping & soft shadows
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
         this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = 1.08;
         document.body.appendChild(this.renderer.domElement);
 
+        // Subtle studio environment reflections for metallic frets, strings & skin sheen
+        const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+        this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+        this.scene.environmentIntensity = 0.42;
+        pmremGenerator.dispose();
+
+        // OrbitControls
         this.controls = new OrbitControls(this.camera, this.renderer.domElement);
         this.controls.enableDamping = true;
-        
-        if (isMobile) {
-            this.controls.target.set(-2.4, 0.7, 1.5);
-        } else {
-            this.controls.target.set(-2.4, 0.7, -0.3);
-        }
-        
-        this.controls.addEventListener('change', () => this.updateCameraInfo());
-
-        this.addLights();
-        this.buildNeck();
-        this.buildBody(); // Add Guitar Body
-        this.buildHand();
-        
-        this.updateCameraInfo();
-        this.animate();
-
-        // Listeners
-        window.addEventListener('resize', () => this.onResize());
-    },
-
-    toggleOrientation() {
-        this.isVertical = !this.isVertical;
-
-        const isMobile = window.innerWidth <= 768;
-
-        if (this.isVertical) {
-            // Vertical Mode (Top-Down, Nut at Top)
-             this.camera.position.set(-2.4, 10.3, -0.3);
-             this.controls.target.set(-2.4, 0, -0.3); 
-             // Rotate camera so -X (Headstock) is Up
-             this.camera.up.set(-1, 0, 0);
-        } else {
-             // Default Mode
-             this.camera.up.set(0, 1, 0);
-             
-            if (isMobile) {
-                this.camera.position.set(-0.5, 10.5, 6.0);
-                this.controls.target.set(-2.4, 0.7, 1.5);
-            } else {
-                this.camera.position.set(-0.5, 8.0, 4.0);
-                this.controls.target.set(-2.4, 0.7, -0.3);
-            }
-        }
-        this.controls.update();
-        return this.isVertical;
-    },
-
-    addLights() {
-        const ambient = new THREE.AmbientLight(0xffffff, 0.5);
-        this.scene.add(ambient);
-        const dir = new THREE.DirectionalLight(0xffffff, 1);
-        dir.position.set(5, 10, 5);
-        dir.castShadow = true;
-        this.scene.add(dir);
-    },
-
-    buildNeck() {
-        this.neckGroup = new THREE.Group();
-        this.scene.add(this.neckGroup);
-
-        // Fretboard
-        const board = new THREE.Mesh(
-            new THREE.BoxGeometry(14, 0.3, 2),
-            new THREE.MeshStandardMaterial({ color: 0x3d2314 })
-        );
-        board.receiveShadow = true;
-        this.neckGroup.add(board);
-
-        // Headstock
-        const headstock = new THREE.Mesh(
-            new THREE.BoxGeometry(2.5, 0.25, 2.2),
-            new THREE.MeshStandardMaterial({ color: 0x2e1a0f }) 
-        );
-        headstock.position.set(-8.2, -0.05, 0); 
-        headstock.rotation.z = -0.15; 
-        this.neckGroup.add(headstock);
-
-        // Frets
-        const scaleLength = 12;
-        const nutX = -6;
-        for (let i = 0; i <= 15; i++) {
-            const dist = scaleLength - (scaleLength / Math.pow(2, i / 12));
-            const fretX = nutX + dist;
-            this.fretPositions.push(fretX);
-            
-            let fret;
-            if (i === 0) {
-                fret = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.25, 0.25, 2.0),
-                    new THREE.MeshStandardMaterial({ 
-                        color: 0xfffdd0, 
-                        roughness: 0.3 
-                    })
-                );
-                fret.position.set(fretX - 0.08, 0.25, 0);
-            } else {
-                fret = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.08, 0.1, 1.8),
-                    new THREE.MeshStandardMaterial({ color: 0xc0c0c0, metalness: 0.8, roughness: 0.2 })
-                );
-                fret.position.set(fretX, 0.2, 0);
-            }
-            this.neckGroup.add(fret);
-
-            if ([3, 5, 7, 9, 12, 15].includes(i)) {
-                // Calculate geometric center of the fret
-                const prevX = this.fretPositions[i-1];
-                const centerX = (fretX + prevX) / 2;
-
-                if (i === 12) {
-                    // Double dots
-                    [-0.55, 0.55].forEach(zOffset => {
-                        const dot = new THREE.Mesh(
-                            new THREE.CircleGeometry(0.1, 24),
-                            new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1 })
-                        );
-                        dot.rotation.x = -Math.PI / 2;
-                        dot.position.set(centerX, 0.152, zOffset);
-                        this.neckGroup.add(dot);
-                    });
-                } else {
-                    const dot = new THREE.Mesh(
-                        new THREE.CircleGeometry(0.1, 24),
-                        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1 })
-                    );
-                    dot.rotation.x = -Math.PI / 2;
-                    dot.position.set(centerX, 0.152, 0);
-                    this.neckGroup.add(dot);
-                }
-            }
-        }
-
-        // Strings
-        // Invert generation so i=0 is Top (High Z) and is Low E (Thick)
-        // i=5 is Bottom (Low Z) and is High e (Thin)
-        for (let i = 0; i < 6; i++) {
-            const thickness = 0.040 - i * 0.005; // 0.040 downto 0.015
-            const yPos = 0.7 - i * 0.28;
-            
-            // Revert color usage so i=0 (Thick) gets Darker color (last in array)
-            // Array is Light->Dark. So we need last index first.
-            const colorIdx = 5 - i; 
-            
-            const strMesh = new THREE.Mesh(
-                new THREE.CylinderGeometry(thickness, thickness, 13, 8),
-                new THREE.MeshStandardMaterial({ color: this.stringColors[colorIdx], metalness: 0.9, roughness: 0.3 })
-            );
-            strMesh.rotation.z = Math.PI / 2;
-            strMesh.position.set(0, 0.35, yPos);
-            this.neckGroup.add(strMesh);
-            this.strings.push({ mesh: strMesh, y: yPos });
-        }
-    },
-
-    buildBody() {
-        // Acoustic Guitar Body Shape
-        const shape = new THREE.Shape();
-
-        // Points for the right half (Upper Bout -> Waist -> Lower Bout)
-        // Shifted to start around Fret 13 (approx X=0.5) and match string length (Bridge at X=6)
-        
-        // Start
-        shape.moveTo(0.5, 0.8);
-        
-        // Upper Bout
-        shape.bezierCurveTo(1.5, 2.5, 3.0, 2.8, 3.5, 1.4); 
-        
-        // Waist
-        shape.bezierCurveTo(3.8, 0.8, 4.2, 0.8, 4.5, 1.8);
-        
-        // Lower Bout top half (Bridge area)
-        shape.bezierCurveTo(5.0, 3.2, 8.0, 3.2, 9.5, 0); 
-        
-        // Mirror for bottom half
-        shape.bezierCurveTo(8.0, -3.2, 5.0, -3.2, 4.5, -1.8); // Lower Bout bottom half
-        shape.bezierCurveTo(4.2, -0.8, 3.8, -0.8, 3.5, -1.4); // Waist
-        shape.bezierCurveTo(3.0, -2.8, 1.5, -2.5, 0.5, -0.8); // Upper Bout
-        
-        shape.lineTo(0.5, 0.8); // Close
-
-        const extrudeSettings = { 
-            depth: 2.0, 
-            bevelEnabled: true, 
-            bevelSegments: 4, 
-            steps: 2, 
-            bevelSize: 0.2, 
-            bevelThickness: 0.1 
-        };
-
-        const geometry = new THREE.ExtrudeGeometry(shape, extrudeSettings);
-        const material = new THREE.MeshStandardMaterial({ 
-            color: 0x5c3a21, // Wood
-            roughness: 0.2,
-            metalness: 0.1,
-            side: THREE.DoubleSide
+        this.controls.dampingFactor = 0.08;
+        this.controls.minDistance = 2.6;
+        this.controls.maxDistance = 16.0;
+        this.controls.addEventListener('start', () => {
+            // Cancel preset animation if user manually orbits
+            this.cameraAnim = null;
         });
 
-        const bodyMesh = new THREE.Mesh(geometry, material);
-        
-        // Orient & Position
-        bodyMesh.rotation.x = Math.PI / 2; // Lie flat
-        bodyMesh.position.y = -0.15; 
-        
-        this.neckGroup.add(bodyMesh);
+        this._addLights();
 
-        // Soundhole
-        // Black circle on top surface
-        const hole = new THREE.Mesh(
-            new THREE.CircleGeometry(1.3, 32),
-            new THREE.MeshStandardMaterial({ color: 0x0a0505, roughness: 1 })
-        );
-        hole.rotation.x = -Math.PI / 2;
-        hole.position.set(3.5, -0.14, 0); // Moved to X=3.5
-        this.neckGroup.add(hole);
+        // Build 3D Guitar & Anatomical Left Hand
+        this.guitar = new GuitarModel(this.scene);
+        this.hand = new GuitarHand(this.scene, this.guitar);
 
-        // Bridge
-        const bridge = new THREE.Mesh(
-            new THREE.BoxGeometry(1.5, 0.2, 3.0), // Swapped dimensions because rotation? No, box is axis aligned.
-            // Width(X)=1.5, Height(Y)=0.2, Depth(Z)=3.0 (across strings)
-            new THREE.MeshStandardMaterial({ color: 0x2e1a0f })
-        );
-        bridge.position.set(6.0, -0.05, 0); // At X=6 (Scale End)
-        this.neckGroup.add(bridge);
-        
-        // Saddle (white part on bridge)
-        const saddle = new THREE.Mesh(
-            new THREE.BoxGeometry(0.2, 0.25, 2.5), 
-            new THREE.MeshStandardMaterial({ color: 0xffffee })
-        );
-        saddle.position.set(6.0, 0.05, 0);
-        saddle.rotation.y = -0.05; // Compensation angle
-        this.neckGroup.add(saddle);
-    },
-
-    buildHand() {
-        this.handGroup = new THREE.Group();
-        this.scene.add(this.handGroup);
-        
         this.markerGroup = new THREE.Group();
         this.scene.add(this.markerGroup);
 
-        // Initialize Fingers - Add to handGroup instead of scene
-        for (let i = 0; i < 4; i++) {
-            const fConfig = this.fingerConfigs[i];
-            const f = new Finger(this.fingerColors[i], fConfig.offset, fConfig.lengths, this.handGroup);
-            this.fingers.push(f);
-            this.knucklePositions.push(new THREE.Vector3());
-            this.actualFingerPositions.push(new THREE.Vector3());
-            this.actualKnucklePositions.push(new THREE.Vector3());
+        // Initial camera preset (Guitarist POV)
+        this.setCameraView('pov', true);
+
+        window.addEventListener('resize', () => this.onResize());
+        this.animate();
+    },
+
+    _addLights() {
+        const hemi = new THREE.HemisphereLight(0xf1f5f9, 0x1e293b, 0.75);
+        this.scene.add(hemi);
+
+        // Warm key light from above-front-left
+        const keyLight = new THREE.DirectionalLight(0xfff5e8, 1.55);
+        keyLight.position.set(-2.5, 9.0, 5.5);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.set(2048, 2048);
+        keyLight.shadow.camera.near = 1;
+        keyLight.shadow.camera.far = 25;
+        keyLight.shadow.camera.left = -8;
+        keyLight.shadow.camera.right = 8;
+        keyLight.shadow.camera.top = 6;
+        keyLight.shadow.camera.bottom = -6;
+        keyLight.shadow.bias = -0.0005;
+        this.scene.add(keyLight);
+
+        // Cool rim light from behind-above to separate fingers & neck from background
+        const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.75);
+        rimLight.position.set(-4.0, 4.5, -7.0);
+        this.scene.add(rimLight);
+
+        // Soft underside fill so the thumb on the back of the neck is clearly visible!
+        const underFill = new THREE.DirectionalLight(0xffedd5, 0.65);
+        underFill.position.set(-3.0, -6.0, 2.0);
+        this.scene.add(underFill);
+    },
+
+    /**
+     * Compute the X focal center of the currently active chord so camera presets
+     * frame whatever fret region the chord is played in!
+     */
+    getChordFocusX() {
+        if (!this.currentChordName || !LibraryManager.data.chords[this.currentChordName]) {
+            return -4.5;
+        }
+        const chordObj = LibraryManager.data.chords[this.currentChordName];
+        const notes = (chordObj.positions || chordObj).filter(n => n.fret > 0);
+        if (!notes.length) return -4.5;
+
+        let sumX = 0;
+        notes.forEach(n => {
+            sumX += this.guitar.getNotePosition(n.string, n.fret).x;
+        });
+        return sumX / notes.length;
+    },
+
+    /**
+     * Smoothly transition camera to one of 4 pedagogical presets:
+     * - 'front': Classic front-angled view of fretboard & hand
+     * - 'pov':   Guitarist's own Point-of-View looking down over the bass edge
+     * - 'thumb': Behind-the-neck view to inspect proper thumb placement
+     * - 'top':   Overhead vertical view matching standard chord charts
+     */
+    setCameraView(viewName, immediate = false) {
+        this.currentView = viewName;
+        const fx = this.getChordFocusX();
+        const isMobile = window.innerWidth <= 768;
+        const distScale = isMobile ? 1.25 : 1.0;
+
+        let targetPos, targetLook, targetUp;
+
+        switch (viewName) {
+            case 'pov':
+                // True Over-The-Head Guitarist POV (matching real player looking down at their guitar):
+                // Headstock on LEFT (-X), Body on RIGHT (+X), Low E (+Z) closest to chest (bottom),
+                // High e (-Z) farthest (top), left arm passing UNDERNEATH the neck and fingers wrapping from top!
+                targetPos = new THREE.Vector3(fx + 0.9 * distScale, 5.2 * distScale, 3.8 * distScale);
+                targetLook = new THREE.Vector3(fx - 0.15, 0.15, -0.15);
+                targetUp = new THREE.Vector3(0, 1, 0);
+                break;
+            case 'thumb':
+                // Behind the neck looking up at the C-profile back & thumb pad
+                targetPos = new THREE.Vector3(fx - 0.6, -3.5 * distScale, 3.2 * distScale);
+                targetLook = new THREE.Vector3(fx, -0.35, -0.1);
+                targetUp = new THREE.Vector3(0, 1, 0);
+                break;
+            case 'top':
+                // Straight overhead diagram view
+                targetPos = new THREE.Vector3(fx, 7.6 * distScale, 0.01);
+                targetLook = new THREE.Vector3(fx, 0.15, 0.0);
+                targetUp = new THREE.Vector3(0, 1, 0);
+                break;
+            case 'front':
+            default:
+                // Audience / Front perspective (matching real frontal guitarist photos:
+                // body on LEFT, headstock on RIGHT, Low E on TOP, High e on BOTTOM, left arm from BELOW!)
+                targetPos = new THREE.Vector3(fx - 1.2 * distScale, 5.2 * distScale, -4.4 * distScale);
+                targetLook = new THREE.Vector3(fx + 0.1, 0.15, -0.1);
+                targetUp = new THREE.Vector3(0, 1, 0);
+                break;
         }
 
-        // Initialize Palm - HIDDEN
-        /*
-        const palmGeo = new THREE.BoxGeometry(1.6, 0.25, 1.4);
-        const palmMat = new THREE.MeshStandardMaterial({ 
-             map: SHARED_SKIN_TEX, 
-             roughness: 0.5 
+        if (immediate) {
+            this.camera.position.copy(targetPos);
+            this.camera.up.copy(targetUp);
+            this.controls.target.copy(targetLook);
+            this.controls.update();
+            this.cameraAnim = null;
+        } else {
+            this.cameraAnim = {
+                startPos: this.camera.position.clone(),
+                endPos: targetPos,
+                startLook: this.controls.target.clone(),
+                endLook: targetLook,
+                targetUp,
+                progress: 0
+            };
+        }
+
+        document.querySelectorAll('.cam-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.view === viewName);
         });
-        this.palmMesh = new THREE.Mesh(palmGeo, palmMat);
-        this.palmMesh.castShadow = true;
-        this.handGroup.add(this.palmMesh);
-        */
-        this.palmMesh = null; // Ensure explicitly null
     },
 
-    getNotePosition(stringIdx, fret) {
-        const idx = 6 - stringIdx; 
-        if(!this.strings[idx]) return new THREE.Vector3();
-        
-        const y = this.strings[idx].y;
-        let x;
-        if (fret === 0) x = this.fretPositions[0] - 0.5;
-        else x = (this.fretPositions[fret] + this.fretPositions[fret - 1]) / 2;
-        
-        return new THREE.Vector3(x, 0.5, y);
-    },
+    setChord(name, { playAudio = true } = {}) {
+        const chordData = LibraryManager.data.chords[name];
+        if (!chordData) return;
 
-    setChord(name) {
-        if (!LibraryManager.data.chords[name]) return;
-        
-        const offset = LibraryManager.data.offsets[name] || { x: 0, y: 0, z: 0 };
-        this.handOffset.set(offset.x, offset.y, offset.z);
         this.currentChordName = name;
-        uiManager.updateUIForChord(name, offset);
 
+        uiManager.updateUIForChord(name);
         this.updatePositions();
-        SoundManager.playChord(name);
+
+        // Gently recenter camera target X if chord moved far up the neck
+        if (this.currentView && !this.cameraAnim) {
+            const fx = this.getChordFocusX();
+            if (Math.abs(fx - this.controls.target.x) > 1.8) {
+                this.setCameraView(this.currentView, false);
+            }
+        }
+
+        if (playAudio) {
+            this.playCurrentChord('strum');
+        }
+    },
+
+    playCurrentChord(mode = 'strum') {
+        const chordData = LibraryManager.data.chords[this.currentChordName];
+        if (!chordData) return;
+        SoundManager.playChord(chordData, {
+            mode,
+            onStringPluck: (stringNum) => this.guitar.pluckString(stringNum)
+        });
     },
 
     updatePositions() {
         const name = this.currentChordName;
-        if(!name || !LibraryManager.data.chords[name]) return;
-        if(!this.markerGroup) return;
+        if (!name || !LibraryManager.data.chords[name]) return;
 
-        this.fingerTargets = [null, null, null, null];
         this.markerGroup.clear();
-        
+
         const chordObj = LibraryManager.data.chords[name];
         const chordNotes = chordObj.positions || chordObj;
-        let avgX = 0, avgZ = 0, count = 0;
-        
-        const fingerNotes = [[], [], [], []];
+
+        // Track fretted notes per finger to draw barre highlight if needed
+        const fingerGroups = [[], [], [], []];
 
         chordNotes.forEach(note => {
-            const pos = this.getNotePosition(note.string, note.fret);
+            const pos = this.guitar.getNotePosition(note.string, note.fret);
 
-            if(note.finger >= 0 && note.finger < 4) {
-                fingerNotes[note.finger].push({ ...note, pos });
-                
-                if (note.fret > 0) {
-                    const m = new THREE.Mesh(
-                        new THREE.CircleGeometry(0.12, 16),
-                        new THREE.MeshBasicMaterial({ color: this.fingerColors[note.finger], transparent: true, opacity: 0.8, side: THREE.DoubleSide })
-                    );
-                    m.rotation.x = -Math.PI / 2;
-                    m.position.set(pos.x, 0.16, pos.z);
-                    this.markerGroup.add(m);
+            if (note.fret > 0 && note.finger >= 0 && note.finger < 4) {
+                fingerGroups[note.finger].push({ ...note, pos });
 
-                    const r = new THREE.Mesh(
-                        new THREE.RingGeometry(0.14, 0.17, 16),
-                        new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
-                    );
-                    r.rotation.x = -Math.PI / 2;
-                    r.position.set(pos.x, 0.162, pos.z);
-                    this.markerGroup.add(r);
-                }
-                avgX += pos.x;
-                avgZ += pos.z;
-                count++;
+                const color = FINGER_COLORS[note.finger];
+
+                // Glowing colored circle on fretboard directly under the string
+                const dot = new THREE.Mesh(
+                    new THREE.CircleGeometry(0.11, 20),
+                    new THREE.MeshBasicMaterial({
+                        color,
+                        transparent: true,
+                        opacity: 0.9,
+                        side: THREE.DoubleSide
+                    })
+                );
+                dot.rotation.x = -Math.PI / 2;
+                dot.position.set(pos.x, 0.156, pos.z);
+                this.markerGroup.add(dot);
+
+                // Crisp white outer ring
+                const ring = new THREE.Mesh(
+                    new THREE.RingGeometry(0.115, 0.145, 24),
+                    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+                );
+                ring.rotation.x = -Math.PI / 2;
+                ring.position.set(pos.x, 0.158, pos.z);
+                this.markerGroup.add(ring);
             }
         });
 
-        for(let i=0; i<4; i++) {
-            const notes = fingerNotes[i];
-            if (notes.length > 0) {
-                if (notes.length > 1) {
-                    this.fingers[i].isBarre = true;
-                    notes.sort((a,b) => b.pos.z - a.pos.z);
-                    
-                    const maxNote = notes[0];
-                    const minNote = notes[notes.length-1];
-                    
-                    const tipPos = maxNote.pos.clone();
-                    tipPos.z = Math.max(0.72, tipPos.z + 0.05); 
-                    this.fingerTargets[i] = tipPos;
+        // Draw Open (green O) and Muted (red X) markers near the nut
+        const nutMarkerX = this.guitar.nutX - 0.36;
+        for (let s = 1; s <= 6; s++) {
+            const z = this.guitar.getStringZ(s);
+            const note = chordNotes.find(n => n.string === s);
 
-                    const zCenter = (minNote.pos.z + maxNote.pos.z) / 2;
-                    const zSize = (maxNote.pos.z - minNote.pos.z) + 0.4;
-                    
-                    const highlight = new THREE.Mesh(
-                        new THREE.BoxGeometry(0.35, 0.04, zSize),
-                        new THREE.MeshBasicMaterial({ 
-                            color: this.fingerColors[i], 
-                            transparent: true, 
-                            opacity: 0.3 
+            if (!note) {
+                // Muted string red X
+                const xMat = new THREE.MeshBasicMaterial({ color: 0xf87171, side: THREE.DoubleSide });
+                const barGeo = new THREE.PlaneGeometry(0.18, 0.038);
+                const b1 = new THREE.Mesh(barGeo, xMat);
+                b1.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
+                b1.position.set(nutMarkerX, 0.24, z);
+                const b2 = new THREE.Mesh(barGeo, xMat);
+                b2.rotation.set(-Math.PI / 2, 0, -Math.PI / 4);
+                b2.position.set(nutMarkerX, 0.24, z);
+                this.markerGroup.add(b1, b2);
+            } else if (note.fret === 0) {
+                // Open string green ring
+                const openRing = new THREE.Mesh(
+                    new THREE.RingGeometry(0.065, 0.10, 20),
+                    new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide })
+                );
+                openRing.rotation.x = -Math.PI / 2;
+                openRing.position.set(nutMarkerX, 0.24, z);
+                this.markerGroup.add(openRing);
+            }
+        }
+
+        // Draw translucent barre bar on fretboard when a finger spans 2+ strings at same fret
+        for (let i = 0; i < 4; i++) {
+            const notes = fingerGroups[i];
+            if (notes.length >= 2) {
+                const frets = new Set(notes.map(n => n.fret));
+                if (frets.size === 1) {
+                    const zs = notes.map(n => n.pos.z);
+                    const minZ = Math.min(...zs);
+                    const maxZ = Math.max(...zs);
+                    const zCenter = (minZ + maxZ) / 2;
+                    const zSize = (maxZ - minZ) + 0.28;
+
+                    const bar = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.24, 0.02, zSize),
+                        new THREE.MeshBasicMaterial({
+                            color: FINGER_COLORS[i],
+                            transparent: true,
+                            opacity: 0.35
                         })
                     );
-                    highlight.position.set(maxNote.pos.x, 0.12, zCenter);
-                    this.markerGroup.add(highlight);
-
-                } else {
-                    this.fingers[i].isBarre = false;
-                    this.fingerTargets[i] = notes[0].pos;
+                    bar.position.set(notes[0].pos.x, 0.155, zCenter);
+                    this.markerGroup.add(bar);
                 }
-            } else {
-                this.fingers[i].isBarre = false; 
             }
         }
 
-        if (count > 0) { avgX /= count; avgZ /= count; }
-
-        let barreZ = 0;
-        let barreY = 0;
-        
-        let baseX = avgX + this.handOffset.x;
-        const barreFingerIdx = this.fingers.findIndex(f => f.isBarre);
-        
-        if(barreFingerIdx !== -1) {
-                barreZ = 0.6;
-                barreY = -0.2;
-                
-                const tipX = this.fingerTargets[barreFingerIdx].x;
-                const idealBaseX = tipX - this.fingerConfigs[barreFingerIdx].offset.x;
-
-                let xShift = this.handOffset.x;
-                
-                if(xShift > 0.5) xShift = 0.5;
-                if(xShift < -0.5) xShift = -0.5;
-
-                baseX = idealBaseX + xShift;
-
-                const yStagger = [0, 0.08, 0.06, -0.04][barreFingerIdx];
-                barreY = (0.48 - yStagger) - (-0.4);
-                
-                this.currentYOffset = 0; 
-        } else {
-                this.currentYOffset = this.handOffset.y;
-        }
-
-        const knuckleY = -0.4 + this.currentYOffset + barreY;
-        const fixedKnuckleZ = -0.95; 
-        const knuckleZ = fixedKnuckleZ; 
-
-        for (let i = 0; i < 4; i++) {
-            const config = this.fingerConfigs[i];
-            const yStagger = [0, 0.08, 0.06, -0.04][i];
-            const zStagger = i * 0.05;
-            this.knucklePositions[i].set(
-                baseX + config.offset.x,
-                knuckleY + yStagger,
-                knuckleZ + zStagger
-            );
-        }
-
-        for (let i = 0; i < 4; i++) {
-            if (!this.fingerTargets[i]) {
-                let left = -1, right = -1;
-                for(let j=i-1; j>=0; j--) if(this.fingerTargets[j]) { left = j; break; }
-                for(let j=i+1; j<4; j++) if(this.fingerTargets[j]) { right = j; break; }
-                
-                let tx = baseX + this.fingerConfigs[i].offset.x;
-                let tz = avgZ;
-                
-                if (left !== -1 && right !== -1) {
-                    const rangeTotal = this.fingerConfigs[right].offset.x - this.fingerConfigs[left].offset.x;
-                    const myRel = (this.fingerConfigs[i].offset.x - this.fingerConfigs[left].offset.x) / rangeTotal;
-                    tx = this.fingerTargets[left].x + (this.fingerTargets[right].x - this.fingerTargets[left].x) * myRel;
-                    tz = this.fingerTargets[left].z + (this.fingerTargets[right].z - this.fingerTargets[left].z) * myRel;
-                } else if (left !== -1) {
-                    tx = Math.max(tx, this.fingerTargets[left].x + 0.2);
-                    tz = this.fingerTargets[left].z;
-                } else if (right !== -1) {
-                    tx = Math.min(tx, this.fingerTargets[right].x - 0.2);
-                    tz = this.fingerTargets[right].z;
-                }
-
-                this.fingerTargets[i] = new THREE.Vector3(tx, 1.1, tz);
-            }
-        }
-    },
-
-    updateCameraInfo() {
-        const p = this.camera.position;
-        const text = `Cam: ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`;
-        
-        const info = document.getElementById('camera-info');
-        if(info) info.innerHTML = text;
-
-        const panelInfo = document.getElementById('panel-cam-coords');
-        if(panelInfo) panelInfo.textContent = text;
+        // Pose the anatomical 3D hand & depress fretted strings!
+        this.guitar.setPressedNotes(chordNotes);
+        this.hand.poseForChord(chordNotes);
     },
 
     animate() {
         requestAnimationFrame(() => this.animate());
-        
-        let palmCenter = new THREE.Vector3();
-        let activeCount = 0;
+        const dt = Math.min(this.clock.getDelta(), 0.05);
 
-        for (let i = 0; i < 4; i++) {
-            const targetF = this.fingerTargets[i];
-            const targetK = this.knucklePositions[i];
-
-            if (targetF && targetK) {
-                if(this.actualKnucklePositions[i].lengthSq() === 0) {
-                    this.actualKnucklePositions[i].copy(targetK);
-                    this.actualFingerPositions[i].copy(targetF);
-                }
-
-                this.actualFingerPositions[i].lerp(targetF, this.transitionSpeed);
-                this.actualKnucklePositions[i].lerp(targetK, this.transitionSpeed);
-
-                palmCenter.add(this.actualKnucklePositions[i]);
-                activeCount++;
-
-                this.fingers[i].setTarget(this.actualFingerPositions[i]);
-                this.fingers[i].update(this.actualKnucklePositions[i]);
+        // Smooth camera preset interpolation
+        if (this.cameraAnim) {
+            this.cameraAnim.progress = Math.min(1, this.cameraAnim.progress + dt * 2.6);
+            const t = 1 - Math.pow(1 - this.cameraAnim.progress, 3); // Ease-out cubic
+            this.camera.position.lerpVectors(this.cameraAnim.startPos, this.cameraAnim.endPos, t);
+            this.controls.target.lerpVectors(this.cameraAnim.startLook, this.cameraAnim.endLook, t);
+            this.camera.up.lerp(this.cameraAnim.targetUp, t);
+            if (this.cameraAnim.progress >= 1) {
+                this.cameraAnim = null;
             }
         }
-        
-        if (this.palmMesh && activeCount > 0) {
-            palmCenter.divideScalar(activeCount);
-            this.palmMesh.position.set(palmCenter.x, palmCenter.y - 0.15, palmCenter.z + 0.6);
-            this.palmMesh.rotation.x = -0.2; 
-        }
 
+        this.hand.update(dt);
+        this.guitar.update(dt);
         this.controls.update();
         this.renderer.render(this.scene, this.camera);
-    },
-
-    toggleHand() {
-        if (this.handGroup) {
-            this.handGroup.visible = !this.handGroup.visible;
-            return this.handGroup.visible;
-        }
-        return true;
     },
 
     onResize() {
@@ -865,411 +522,133 @@ const GuitarApp = {
 };
 
 // ==========================================
-// TEXTURE GENERATOR
-// ==========================================
-function createSkinTexture() {
-    const size = 512;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    
-    // Base Skin Tone
-    ctx.fillStyle = '#f5c9a6';
-    ctx.fillRect(0,0,size,size);
-    
-    // 1. Noise / Pores
-    for(let i=0; i<80000; i++) {
-        const x = Math.random() * size;
-        const y = Math.random() * size;
-        ctx.fillStyle = `rgba(160, 82, 45, ${Math.random() * 0.08})`; 
-        ctx.fillRect(x,y,2,2);
-    }
-    
-    // 2. Subsurface scattering simulation
-    for(let i=0; i<50; i++) {
-            const x = Math.random() * size;
-            const y = Math.random() * size;
-            const r = 20 + Math.random() * 60;
-            const grd = ctx.createRadialGradient(x,y,0, x,y,r);
-            grd.addColorStop(0, "rgba(255, 100, 100, 0.04)");
-            grd.addColorStop(1, "rgba(255, 100, 100, 0)");
-            ctx.fillStyle = grd;
-            ctx.beginPath();
-            ctx.arc(x,y,r,0,Math.PI*2);
-            ctx.fill();
-    }
-
-    // 3. Highlights
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.03)";
-    ctx.lineWidth = 20;
-    ctx.beginPath();
-    ctx.moveTo(0, size/2);
-    ctx.bezierCurveTo(size/3, size/3, size*2/3, size*2/3, size, size/2);
-    ctx.stroke();
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-}
-
-const SHARED_SKIN_TEX = createSkinTexture();
-
-// ==========================================
-// FINGER CLASS
-// ==========================================
-class Finger {
-    constructor(color, offset, lengths, scene) {
-        this.lengths = lengths;
-        this.segments = [];
-        this.joints = [];
-        this.targetPos = new THREE.Vector3();
-        this.isBarre = false;
-
-        const skinMat = new THREE.MeshPhysicalMaterial({ 
-            map: SHARED_SKIN_TEX,
-            color: 0xffffff,
-            roughness: 0.65, 
-            metalness: 0.0,
-            reflectivity: 0.5,
-            sheen: 0.5,
-            sheenColor: 0xffddcc,
-            sheenRoughness: 0.5,
-            side: THREE.FrontSide
-        });
-        
-        const tipMat = new THREE.MeshPhysicalMaterial({ 
-            color: color, 
-            roughness: 0.3,
-            metalness: 0.1,
-            clearcoat: 0.4,
-            clearcoatRoughness: 0.2
-        });
-
-        const jointMat = skinMat;
-
-        lengths.forEach((l) => {
-            const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, l, 16), skinMat);
-            seg.castShadow = true;
-            scene.add(seg);
-            this.segments.push(seg);
-        });
-
-        for(let i=0; i<4; i++) {
-            const m = (i === 3) ? tipMat : skinMat;
-            const joint = new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 24), m); 
-            joint.castShadow = true;
-            scene.add(joint);
-            this.joints.push(joint);
-        }
-    }
-
-    setTarget(pos) { 
-        this.targetPos.copy(pos); 
-    }
-
-    update(knucklePos) {
-        const p0 = knucklePos.clone();
-        const p2 = this.targetPos.clone();
-        
-        let pos;
-
-        const totalLen = this.lengths.reduce((a,b)=>a+b,0);
-        const t1 = this.lengths[0]/totalLen;
-        const t2 = (this.lengths[0] + this.lengths[1])/totalLen;
-
-        if (this.isBarre) {
-            const barreHeight = 0.42;
-            p2.y = barreHeight; 
-            
-            const getBarrePoint = (t) => {
-                return new THREE.Vector3(
-                    p0.x + (p2.x - p0.x) * t,
-                    barreHeight, 
-                    p0.z + (p2.z - p0.z) * t
-                );
-            };
-
-            const j1 = getBarrePoint(t1);
-            const j2 = getBarrePoint(t2);
-            
-            pos = [p0, j1, j2, p2];
-
-        } else {
-            const mid = new THREE.Vector3().addVectors(p0, p2).multiplyScalar(0.5);
-            const dist = p0.distanceTo(p2);
-            
-            mid.y = Math.max(p0.y, p2.y) + 0.6 + (dist * 0.15);
-            
-            if (p0.z > 0) mid.z += 0.5;
-            else mid.z -= 0.5;
-
-            const getP = (t) => {
-                const u = 1 - t;
-                return new THREE.Vector3(
-                    u*u*p0.x + 2*u*t*mid.x + t*t*p2.x,
-                    u*u*p0.y + 2*u*t*mid.y + t*t*p2.y,
-                    u*u*p0.z + 2*u*t*mid.z + t*t*p2.z
-                );
-            };
-
-            pos = [p0, getP(t1), getP(t2), p2];
-        }
-
-        const maxZ = 0.75;
-        const minZ = -0.95;
-        const safeHeight = 0.38; 
-
-        pos.forEach(p => {
-            if(p.z > maxZ) p.z = maxZ;
-            if(p.z < minZ) p.z = minZ;
-
-            if(p.y < safeHeight) {
-                p.y = safeHeight;
-            }
-        });
-
-        for(let i=0; i<4; i++) this.joints[i].position.copy(pos[i]);
-        for(let i=0; i<3; i++) {
-            const center = new THREE.Vector3().lerpVectors(pos[i], pos[i+1], 0.5);
-            this.segments[i].position.copy(center);
-            this.segments[i].lookAt(pos[i+1]);
-            this.segments[i].rotateX(Math.PI/2);
-            const d = pos[i].distanceTo(pos[i+1]);
-            this.segments[i].scale.set(1, d / this.lengths[i], 1);
-        }
-    }
-}
-
-// ==========================================
 // UI MANAGER
 // ==========================================
 const uiManager = {
     selectedSelectorRoot: 'C',
     selectedSelectorType: 'Major',
-    selectedSelectorCategory: 'All', // New State
-    selectedSelectorBass: 'All', // New Bass String State
-    selectedSelectorInversion: 'All', // New Inv State
-    beginnerMode: true,
+    selectedSelectorCategory: 'All',
+    selectedSelectorBass: 'All',
+    selectedSelectorInversion: 'All',
+    beginnerMode: false,
+
+    refreshDynamicLabels() {
+        const bgBtn = document.getElementById('beginner-btn');
+        if (bgBtn) {
+            bgBtn.textContent = TranslationManager.t(this.beginnerMode ? 'beginner' : 'advanced');
+            bgBtn.classList.toggle('advanced', !this.beginnerMode);
+        }
+
+        const handBtn = document.getElementById('hand-toggle-btn');
+        if (handBtn && GuitarApp.hand) {
+            const modeKey = `hand_${GuitarApp.hand.visibilityMode}`;
+            handBtn.textContent = TranslationManager.t(modeKey);
+        }
+    },
 
     toggleBeginnerMode() {
         this.beginnerMode = !this.beginnerMode;
-        
-        const btn = document.getElementById('beginner-btn');
-        if(btn) {
-           // btn.style.opacity = this.beginnerMode ? '1' : '0.5';
-           // Update Text Based on Mode
-           // If Beginner Mode ON -> Show "Beginner" text
-           // If Beginner Mode OFF (Advanced) -> Show "Advanced" text (or both as a toggle?)
-           // User wants: "start in beginner mode (and call the other mode 'advanced')"
-           
-           if (this.beginnerMode) {
-               btn.innerHTML = TranslationManager.t("beginner");
-               btn.style.opacity = '1';
-               btn.style.backgroundColor = ''; // Default transparent/border
-               btn.style.borderColor = '#4ADE80'; // Greenish for beginner
-               btn.style.color = '#4ADE80';
-           } else {
-               btn.innerHTML = TranslationManager.t("advanced");
-               btn.style.opacity = '1'; // Full opacity for active "Advanced" state
-               btn.style.borderColor = '#F472B6'; // Pinkish for advanced
-               btn.style.color = '#F472B6';
-           }
-        }
-        
-        // Reset selection if switching TO beginner mode
-        if(this.beginnerMode) {
+        this.refreshDynamicLabels();
+
+        if (this.beginnerMode) {
             this.selectedSelectorRoot = 'C';
             this.selectedSelectorType = 'Major';
             GuitarApp.setChord('C Open');
-        } else {
-             // ensure visible
-             const catContainer = document.getElementById('category-selector');
-             if(catContainer) catContainer.style.display = 'flex';
         }
-        
         this.renderSelectors();
     },
 
-    toggleOrientation() {
-        const vertical = GuitarApp.toggleOrientation();
-        const btn = document.getElementById('orient-btn');
-        if(btn) {
-            btn.style.opacity = vertical ? '1' : '0.5';
-        }
+    cycleHandVisibility() {
+        if (!GuitarApp.hand) return;
+        GuitarApp.hand.cycleVisibility();
+        this.refreshDynamicLabels();
     },
 
-    toggleHandVisibility() {
-        const visible = GuitarApp.toggleHand();
-        const btn = document.getElementById('hand-toggle-btn');
-        if(btn) {
-            btn.style.opacity = visible ? '1' : '0.5';
-        }
+    setCameraView(viewName) {
+        GuitarApp.setCameraView(viewName, false);
+    },
+
+    playStrum() {
+        GuitarApp.playCurrentChord('strum');
+    },
+
+    playArpeggio() {
+        GuitarApp.playCurrentChord('arpeggio');
     },
 
     toggleMute() {
         const muted = SoundManager.toggleMute();
         const btn = document.getElementById('mute-btn');
-        if(btn) {
+        if (btn) {
             btn.style.opacity = muted ? '0.5' : '1';
-            btn.innerHTML = muted ? '🔇' : '🔊';
+            btn.textContent = muted ? '🔇' : '🔊';
         }
     },
 
     toggleChordPanel() {
         const p = document.getElementById('chord-panel');
         const b = document.getElementById('toggle-chord-panel-btn');
-        if(!p) return;
-        
-        if(p.style.display === 'none') { 
-            p.style.display = 'flex'; 
-            if(b) {
-                b.style.opacity = '1';
-                b.style.color = 'var(--primary)';
-                b.style.backgroundColor = 'rgba(59, 130, 246, 0.1)';
-            }
-        } else { 
-            p.style.display = 'none'; 
-             if(b) {
-                 b.style.opacity = '0.5';
-                 b.style.color = 'var(--text-muted)';
-                 b.style.backgroundColor = 'transparent';
-             }
-        }
-    },
-    
-    toggleAdjustmentPanel() {
-        const p = document.getElementById('adjustment-panel');
-        const b = document.getElementById('toggle-adjust-panel-btn');
-        if(!p) return;
-        
-        if(p.style.display === 'none') { 
-            p.style.display = 'block'; 
-            if(b) {
-                b.style.opacity = '1';
-                b.style.color = 'var(--primary)';
-                b.style.backgroundColor = 'rgba(59, 130, 246, 0.1)';
-            }
-        } else { 
-            p.style.display = 'none'; 
-            if(b) {
-                b.style.opacity = '0.5';
-                b.style.color = 'var(--text-muted)';
-                b.style.backgroundColor = 'transparent';
-            }
-        }
+        if (!p) return;
+        const show = p.style.display === 'none';
+        p.style.display = show ? 'flex' : 'none';
+        if (b) b.classList.toggle('active', show);
     },
 
-    updateUIForChord(name, offset) {
-        const display = document.getElementById('current-chord-display');
-        if(display) display.textContent = TranslationManager.translateChordName(name);
-
+    updateUIForChord(name) {
         const monitor = document.getElementById('chord-monitor');
-        if(monitor) monitor.textContent = TranslationManager.translateChordName(name);
+        if (monitor) monitor.textContent = TranslationManager.translateChordName(name);
 
-        // --- NEW SELECTOR LOGIC ---
         const notesOrder = ['C', 'C#', 'Db', 'D', 'D#', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'G#', 'Ab', 'A', 'A#', 'Bb', 'B'];
-        // Find longest matching root
-        const sortedNotes = [...notesOrder].sort((a,b) => b.length - a.length);
+        const sortedNotes = [...notesOrder].sort((a, b) => b.length - a.length);
         let root = 'C';
-        for(const n of sortedNotes) {
-            if(name.startsWith(n)) {
-                // Ensure next char is not part of a longer note symbol (unlikely with sorted check)
+        for (const n of sortedNotes) {
+            if (name.startsWith(n)) {
                 root = n;
                 break;
             }
         }
 
-        // Type
         let suffix = name.substring(root.length);
-        let type = "Major";
+        let type = 'Major';
         const parenIdx = suffix.indexOf(' (');
-        if(parenIdx !== -1) {
-            let t = suffix.substring(0, parenIdx).trim();
-            if(t) type = t;
-        } else if(suffix.trim()) {
+        if (parenIdx !== -1) {
+            const t = suffix.substring(0, parenIdx).trim();
+            if (t) type = t;
+        } else if (suffix.trim()) {
             type = suffix.trim();
         }
-        // Remove "Open" from type/mode name to sync correctly
-        type = type.replace(/Open/g, '').trim(); 
-        if(type === '') type = 'Major';
-        
-        // Sync State
-        if (this.selectedSelectorRoot !== root) this.selectedSelectorRoot = root;
-        
-        // Handle Empty = Major alias
-        const norm = t => (t === '' || t === 'Major') ? 'Major' : t;
-        if (norm(this.selectedSelectorType) !== norm(type)) {
-            this.selectedSelectorType = norm(type);
-        }
+        type = type.replace(/Open/g, '').trim();
+        if (type === '') type = 'Major';
 
-        // Sync Category based on tags of current chord
+        this.selectedSelectorRoot = root;
+        const norm = t => (t === '' || t === 'Major') ? 'Major' : t;
+        this.selectedSelectorType = norm(type);
+
         const chordData = LibraryManager.data.chords[name];
-        if(chordData && chordData.tags) {
-            if(chordData.tags.includes('Open')) this.selectedSelectorCategory = 'Open';
-            else if(chordData.tags.includes('Barre')) this.selectedSelectorCategory = 'Barre';
-            else if(chordData.tags.includes('Triad')) this.selectedSelectorCategory = 'Triad';
-            else if(chordData.tags.includes('Tetrad')) this.selectedSelectorCategory = 'Tetrad';
-            
-            // Sync Bass
+        if (chordData && chordData.tags) {
+            if (chordData.tags.includes('Open')) this.selectedSelectorCategory = 'Open';
+            else if (chordData.tags.includes('Barre')) this.selectedSelectorCategory = 'Barre';
+            else if (chordData.tags.includes('Triad')) this.selectedSelectorCategory = 'Triad';
+            else if (chordData.tags.includes('Tetrad')) this.selectedSelectorCategory = 'Tetrad';
+
             const pos = chordData.positions || chordData;
-            let b = 0;
-            if(pos && Array.isArray(pos)) b = Math.max(...pos.map(p => p.string));
-            if(b > 0) this.selectedSelectorBass = b;
-            else this.selectedSelectorBass = 'All';
-            
-            // Sync Inversion if visible
+            const b = (pos && Array.isArray(pos)) ? Math.max(...pos.map(p => p.string)) : 0;
+            this.selectedSelectorBass = b > 0 ? b : 'All';
+
             if (this.selectedSelectorCategory === 'Triad' || this.selectedSelectorCategory === 'Tetrad') {
                 const invTagList = ['Root-Pos', '1st-Inv', '2nd-Inv', '3rd-Inv', 'Drop2', 'Drop3'];
                 let foundInv = 'All';
                 for (const t of chordData.tags) {
-                    if (invTagList.includes(t)) {
-                        foundInv = t;
-                        break;
-                    }
+                    if (invTagList.includes(t)) { foundInv = t; break; }
                 }
                 this.selectedSelectorInversion = foundInv;
             } else {
                 this.selectedSelectorInversion = 'All';
             }
         }
-        
+
         this.renderSelectors();
-
-        ['x', 'y'].forEach(axis => {
-            const input = document.querySelector(`input[oninput*="'${axis}'"]`);
-            if(input && offset && offset[axis] !== undefined) input.value = offset[axis];
-            const disp = document.getElementById(`offset-${axis}`);
-            if(disp && offset && offset[axis] !== undefined) disp.textContent = parseFloat(offset[axis]).toFixed(1);
-        });
-
         this.renderDiagram(name);
-    },
-
-    updateHandOffset(axis, value) {
-        value = parseFloat(value);
-        GuitarApp.handOffset[axis] = value;
-        document.getElementById(`offset-${axis}`).textContent = value.toFixed(1);
-        if(GuitarApp.currentChordName) GuitarApp.updatePositions();
-    },
-
-    resetCurrentOffset() {
-        const name = GuitarApp.currentChordName;
-        if (!DEFAULTS.offsets[name]) return; 
-        const def = DEFAULTS.offsets[name];
-        LibraryManager.data.offsets[name] = { ...def }; 
-        // No save call
-        GuitarApp.setChord(name); 
-    },
-
-    ensurePanelOpen() {
-        const p = document.getElementById('adjustment-panel');
-        if(p && p.style.display === 'none') {
-             // Only auto-open on mobile/constrained views where it might be hidden
-             if (window.innerWidth <= 768) {
-                 this.toggleAdjustmentPanel();
-             }
-        }
     },
 
     selectSelectorRoot(root) {
@@ -1284,160 +663,89 @@ const uiManager = {
     },
     selectSelectorCategory(cat) {
         this.selectedSelectorCategory = cat;
-        // Reset sublevels
         this.selectedSelectorBass = 'All';
         this.selectedSelectorInversion = 'All';
         this.renderSelectors();
-        this.ensurePanelOpen();
         this.tryAutoSelectChord();
     },
     selectSelectorBass(bass) {
         this.selectedSelectorBass = bass;
         this.renderSelectors();
-        this.ensurePanelOpen();
         this.tryAutoSelectChord();
     },
     selectSelectorInversion(inv) {
         this.selectedSelectorInversion = inv;
         this.renderSelectors();
-        this.ensurePanelOpen();
         this.tryAutoSelectChord();
     },
 
     tryAutoSelectChord() {
-        // Logic will need update to respect Category too
         const root = this.selectedSelectorRoot;
         const type = this.selectedSelectorType;
         const cat = this.selectedSelectorCategory;
         const inv = this.selectedSelectorInversion;
-
-        if(!root || !type) return;
-
-        // Current tags for scoring
-        const currentName = GuitarApp.currentChordName;
-        let p_tags = [];
-        if(currentName && LibraryManager.data.chords[currentName]) {
-             p_tags = LibraryManager.data.chords[currentName].tags || [];
-        }
+        if (!root || !type) return;
 
         const keys = Object.keys(LibraryManager.data.chords);
-        
         const candidates = keys.filter(k => {
-            if(!k.startsWith(root)) return false;
+            if (!k.startsWith(root)) return false;
             const afterRoot = k[root.length];
-            if(afterRoot === '#' || afterRoot === 'b') return false;
+            if (afterRoot === '#' || afterRoot === 'b') return false;
 
             let suffix = k.substring(root.length);
-            let kType = "Major";
+            let kType = 'Major';
             const pIdx = suffix.indexOf(' (');
-            if(pIdx !== -1) {
-                let t = suffix.substring(0, pIdx).trim();
-                if(t) kType = t;
-            } else if(suffix.trim()) {
+            if (pIdx !== -1) {
+                const t = suffix.substring(0, pIdx).trim();
+                if (t) kType = t;
+            } else if (suffix.trim()) {
                 kType = suffix.trim();
             }
-            
-            // Fix: Strip "Open" from kType to match selector Logic
             kType = kType.replace(/Open/g, '').trim();
 
             const norm = t => (t === '' || t === 'Major') ? 'Major' : t;
             if (norm(kType) !== norm(type)) return false;
 
-            // Check Category
-            // IF Beginner Mode: FORCE check for 'Open' tag
+            const cTags = LibraryManager.data.chords[k].tags || [];
             if (this.beginnerMode) {
-                const cTags = LibraryManager.data.chords[k].tags || [];
                 if (!cTags.includes('Open')) return false;
             } else {
-                const cTags = LibraryManager.data.chords[k].tags || [];
-                
-                // Category
-                if (cat !== 'All') {
-                    if (!cTags.includes(cat)) return false;
-                }
-                
-                // Bass String
+                if (cat !== 'All' && !cTags.includes(cat)) return false;
                 if (this.selectedSelectorBass !== 'All') {
-                     const cData = LibraryManager.data.chords[k];
-                     const pos = cData.positions || cData;
-                     let b = 0;
-                     if(pos && Array.isArray(pos)) b = Math.max(...pos.map(p => p.string));
-                     if(String(b) !== String(this.selectedSelectorBass)) return false;
+                    const pos = LibraryManager.data.chords[k].positions || LibraryManager.data.chords[k];
+                    const b = Array.isArray(pos) ? Math.max(...pos.map(p => p.string)) : 0;
+                    if (String(b) !== String(this.selectedSelectorBass)) return false;
                 }
-                
-                // Check Inversion (only if category matched and is Triad/Tetrad, though currently UI enforces logic)
                 if (inv !== 'All' && (cat === 'Triad' || cat === 'Tetrad')) {
                     if (!cTags.includes(inv)) return false;
                 }
             }
-
             return true;
         });
 
-        if(candidates.length === 0) return;
+        if (candidates.length === 0) return;
 
-        // Score
-        let best = candidates[0];
-        let maxScore = -1;
-
-        candidates.forEach(k => {
-            let score = 0;
-            const data = LibraryManager.data.chords[k];
-            const tags = data.tags || [];
-
-            p_tags.forEach(pt => {
-                 if(pt.includes('Shape') && tags.includes(pt)) score += 10;
-                 if(pt.includes('Triad') && tags.includes(pt)) score += 5;
-                 if(pt.includes('Inv') && tags.includes(pt)) score += 5;
-            });
-            const mk = k.match(/(\d+)fr/);
-            const fret = mk ? parseInt(mk[1]) : 0;
-            // Sorting Logic: Prefer lower frets for stable default selection
-            // We give a small bonus to lower frets, but if a "Shape" or "Triad" match was found above, it might override.
-            // If we want STRICT "First Option" behavior (usually meaning lowest fret / simplest), 
-            // we should perhaps just sort the candidates by fret and pick the first one?
-            // The request says "automatically select the first option of the variants".
-            // The variants in UI are sorted by fret. So let's align this logic to that.
+        candidates.sort((a, b) => {
+            const extract = s => { const m = s.match(/(\d+)fr/); return m ? parseInt(m[1], 10) : 0; };
+            const fa = extract(a), fb = extract(b);
+            return fa !== fb ? fa - fb : a.localeCompare(b);
         });
-        
-        // Revised Logic: Just pick the "First" variant as it would appear in the UI list.
-        // The UI sorts by Fret number.
-        candidates.sort((a,b) => {
-             const extract = (s) => {
-                 const m = s.match(/(\d+)fr/);
-                 return m ? parseInt(m[1]) : 0;
-             };
-             const fa = extract(a);
-             const fb = extract(b);
-             if(fa !== fb) return fa - fb;
-             return a.localeCompare(b);
-        });
-        
-        // Select the first one
-        best = candidates[0];
-        
-        GuitarApp.setChord(best);
+
+        GuitarApp.setChord(candidates[0]);
     },
 
     renderSelectors() {
-        if(!LibraryManager.data || !LibraryManager.data.chords) return;
+        if (!LibraryManager.data || !LibraryManager.data.chords) return;
         const chords = LibraryManager.data.chords;
         let keys = Object.keys(chords);
-        
-        // Filter for Beginner Mode
-        if(this.beginnerMode) {
-            keys = keys.filter(k => {
-                const c = chords[k];
-                return c.tags && c.tags.includes('Open');
-            });
-            // Hide Category Selector
+
+        if (this.beginnerMode) {
+            keys = keys.filter(k => chords[k].tags && chords[k].tags.includes('Open'));
             const catContainer = document.getElementById('category-selector');
-            if(catContainer) catContainer.style.display = 'none';
-            
-            // Should also hide/disable variations if too many? No, simple opens usually don't have many.
+            if (catContainer) catContainer.style.display = 'none';
         } else {
-             const catContainer = document.getElementById('category-selector');
-             if(catContainer) catContainer.style.display = 'flex';
+            const catContainer = document.getElementById('category-selector');
+            if (catContainer) catContainer.style.display = 'flex';
         }
 
         const notesOrder = ['C', 'C#', 'Db', 'D', 'D#', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'G#', 'Ab', 'A', 'A#', 'Bb', 'B'];
@@ -1445,26 +753,22 @@ const uiManager = {
         // 1. ROOTS
         const roots = new Set();
         keys.forEach(k => {
-             for(const n of notesOrder) {
-                 if(k.startsWith(n)) {
-                     const next = k[n.length];
-                     if(next !== '#' && next !== 'b') {
-                         roots.add(n);
-                         break; 
-                     }
-                 }
-             }
+            for (const n of notesOrder) {
+                if (k.startsWith(n)) {
+                    const next = k[n.length];
+                    if (next !== '#' && next !== 'b') { roots.add(n); break; }
+                }
+            }
         });
-        
+
         let validRoot = this.selectedSelectorRoot;
-        if(!roots.has(validRoot) && roots.size > 0) validRoot = 'C'; 
+        if (!roots.has(validRoot) && roots.size > 0) validRoot = 'C';
         this.selectedSelectorRoot = validRoot;
 
         const rootContainer = document.getElementById('root-selector');
-        if(rootContainer) {
+        if (rootContainer) {
             rootContainer.innerHTML = '';
-            const sortedRoots = notesOrder.filter(n => roots.has(n));
-            sortedRoots.forEach(r => {
+            notesOrder.filter(n => roots.has(n)).forEach(r => {
                 const btn = document.createElement('button');
                 btn.className = `selector-btn ${r === validRoot ? 'selected' : ''}`;
                 btn.textContent = TranslationManager.translateRoot(r);
@@ -1473,461 +777,242 @@ const uiManager = {
             });
         }
 
-        // Filter keys by Root
         const rootKeys = keys.filter(k => {
-            if(!k.startsWith(validRoot)) return false;
-            const remainder = k.substring(validRoot.length);
-            return !['#','b'].includes(remainder[0]);
+            if (!k.startsWith(validRoot)) return false;
+            const rem = k.substring(validRoot.length);
+            return !['#', 'b'].includes(rem[0]);
         });
 
-        // 2. TYPES (Modes) - Now dependent on Root only
+        // 2. TYPES
         const types = new Set();
-        const typeMap = {}; // type -> list of keys
-
+        const typeMap = {};
         rootKeys.forEach(k => {
             let suffix = k.substring(validRoot.length);
-            let type = "Major";
+            let type = 'Major';
             const pIdx = suffix.indexOf(' (');
-            if(pIdx !== -1) {
-                let t = suffix.substring(0, pIdx).trim();
-                if(t) type = t;
-            } else if(suffix.trim()) {
+            if (pIdx !== -1) {
+                const t = suffix.substring(0, pIdx).trim();
+                if (t) type = t;
+            } else if (suffix.trim()) {
                 type = suffix.trim();
             }
-            // Remove "Open" from type/mode name to avoid it appearing as a mode
-            type = type.replace(/Open/g, '').trim(); 
-            if(type === '') type = 'Major';
-
+            type = type.replace(/Open/g, '').trim();
+            if (type === '') type = 'Major';
             types.add(type);
-            
-            if(!typeMap[type]) typeMap[type] = [];
+            if (!typeMap[type]) typeMap[type] = [];
             typeMap[type].push(k);
         });
 
         let validType = this.selectedSelectorType;
-        const norm = t => (t === '' || t === 'Major') ? 'Major' : t;
-        
-        let exists = false;
-        if(types.has(validType)) exists = true;
-        
-        if(!exists) {
-            // Priority: Major -> m -> First available
-            if(types.has('Major')) validType = 'Major';
-            else if(types.has('m')) validType = 'm';
-            else if(types.size > 0) validType = Array.from(types)[0];
+        if (!types.has(validType)) {
+            if (types.has('Major')) validType = 'Major';
+            else if (types.has('m')) validType = 'm';
+            else if (types.size > 0) validType = Array.from(types)[0];
         }
         if (validType) this.selectedSelectorType = validType;
 
         const typeContainer = document.getElementById('type-selector');
-        if(typeContainer) {
+        if (typeContainer) {
             typeContainer.innerHTML = '';
             const typeOrder = ['Major', 'm', '7', 'm7', 'Maj7', 'mMaj7', 'dim', 'dim7', 'aug', 'm7b5', '6', 'm6', 'sus2', 'sus4'];
-            const sortedTypes = Array.from(types).sort((a,b) => {
-                const idxA = typeOrder.indexOf(a);
-                const idxB = typeOrder.indexOf(b);
-                if(idxA!==-1 && idxB!==-1) return idxA - idxB;
-                if(idxA!==-1) return -1;
-                if(idxB!==-1) return 1;
+            Array.from(types).sort((a, b) => {
+                const ia = typeOrder.indexOf(a), ib = typeOrder.indexOf(b);
+                if (ia !== -1 && ib !== -1) return ia - ib;
+                if (ia !== -1) return -1;
+                if (ib !== -1) return 1;
                 return a.localeCompare(b);
-            });
-
-            sortedTypes.forEach(t => {
+            }).forEach(t => {
                 const btn = document.createElement('button');
                 btn.className = `selector-btn ${t === validType ? 'selected' : ''}`;
-                const labelKey = (t === 'Major' || t === '') ? 'Major' : t;
-                btn.textContent = TranslationManager.t(labelKey);
+                btn.textContent = TranslationManager.t((t === 'Major' || t === '') ? 'Major' : t);
                 btn.onclick = () => this.selectSelectorType(t);
                 typeContainer.appendChild(btn);
             });
         }
 
-        // Filter keys by Type
-        const typeKeys = (typeMap[validType] || []);
+        const typeKeys = typeMap[validType] || [];
 
-        // 3. CATEGORIES (Disposition) - Now dependent on Root + Type
+        // 3. CATEGORIES
         const categories = new Set();
         typeKeys.forEach(k => {
-            const data = chords[k];
-            if(data.tags) {
-                if(data.tags.includes('Open')) categories.add('Open');
-                if(data.tags.includes('Barre')) categories.add('Barre');
-                if(data.tags.includes('Triad')) categories.add('Triad');
-                if(data.tags.includes('Tetrad')) categories.add('Tetrad');
-            }
+            const tags = chords[k].tags || [];
+            ['Open', 'Barre', 'Triad', 'Tetrad'].forEach(c => { if (tags.includes(c)) categories.add(c); });
         });
 
         const catOrder = ['Open', 'Barre', 'Triad', 'Tetrad'];
-        const sortedCats = Array.from(categories).sort((a,b) => {
-                let ia = catOrder.indexOf(a);
-                let ib = catOrder.indexOf(b);
-                if(ia === -1) ia = 99; 
-                if(ib === -1) ib = 99;
-                return ia - ib;
-        });
-
+        const sortedCats = Array.from(categories).sort((a, b) => catOrder.indexOf(a) - catOrder.indexOf(b));
         let validCat = this.selectedSelectorCategory;
-        if(!categories.has(validCat)) {
-                validCat = sortedCats.length > 0 ? sortedCats[0] : null;
-        }
+        if (!categories.has(validCat)) validCat = sortedCats.length > 0 ? sortedCats[0] : null;
         this.selectedSelectorCategory = validCat;
 
         const catContainer = document.getElementById('category-selector');
-        if(catContainer) {
+        if (catContainer) {
             catContainer.innerHTML = '';
-            
             sortedCats.forEach(c => {
                 const btn = document.createElement('button');
                 btn.className = `selector-btn ${c === validCat ? 'selected' : ''}`;
-                const label = TranslationManager.t ? (TranslationManager.t(c) || c) : c;
-                btn.textContent = label;
+                btn.textContent = TranslationManager.t(c);
                 btn.onclick = () => this.selectSelectorCategory(c);
                 catContainer.appendChild(btn);
             });
         }
 
-        // Filter keys by Category (Step 3)
-        const catKeys = typeKeys.filter(k => {
-            if(validCat === 'All') return true;
-            const data = chords[k];
-            return data.tags && data.tags.includes(validCat);
-        });
+        const catKeys = typeKeys.filter(k => validCat === 'All' || (chords[k].tags && chords[k].tags.includes(validCat)));
 
-        // 4. BASS STRING (New Level)
+        // 4. BASS STRING
         let bassKeys = catKeys;
         const bassContainer = document.getElementById('bass-selector');
-        
         if (this.beginnerMode) {
-             if(bassContainer) bassContainer.style.display = 'none';
+            if (bassContainer) bassContainer.style.display = 'none';
         } else {
-             if(bassContainer) bassContainer.style.display = 'flex';
-             
-             const bassSet = new Set();
-             catKeys.forEach(k => {
-                 const data = chords[k];
-                 const pos = data.positions || data;
-                 let b = 0;
-                 if(pos && Array.isArray(pos)) b = Math.max(...pos.map(p => p.string));
-                 if(b > 0) bassSet.add(b);
-             });
-             
-             const sortedBass = Array.from(bassSet).sort((a,b) => b - a); // 6, 5, 4... desc
-             
-             let validBass = this.selectedSelectorBass;
-             
-             // Cast to string for consistent comparison
-             const bassStr = String(validBass);
-             
-             // Ensure valid (if current selection not in set, pick first)
-             if (validBass !== 'All' && !bassSet.has(parseInt(validBass))) {
-                 validBass = sortedBass.length > 0 ? sortedBass[0] : 'All';
-             }
-             // Auto-select first if none selected and not All mode (force user to see specific bass strings)
-             if ((validBass === 'All' || validBass === undefined) && sortedBass.length > 0) {
-                 validBass = sortedBass[0]; 
-             }
-             
-             this.selectedSelectorBass = validBass;
-             
-             if(bassContainer) {
-                 bassContainer.innerHTML = '';
-                 sortedBass.forEach(b => {
-                     const btn = document.createElement('button');
-                     btn.className = `selector-btn ${String(b) === String(validBass) ? 'selected' : ''}`;
-                     btn.textContent = `Str ${b}`;
-                     btn.onclick = () => this.selectSelectorBass(b);
-                     bassContainer.appendChild(btn);
-                 });
-             }
-             
-             // Filter keys by Bass
-             if(validBass !== 'All') {
-                 bassKeys = catKeys.filter(k => {
-                     const data = chords[k];
-                     const pos = data.positions || data;
-                     let b = 0;
-                     if(pos && Array.isArray(pos)) b = Math.max(...pos.map(p => p.string));
-                     return String(b) === String(validBass);
-                 });
-             }
+            if (bassContainer) bassContainer.style.display = 'flex';
+            const bassSet = new Set();
+            catKeys.forEach(k => {
+                const pos = chords[k].positions || chords[k];
+                const b = Array.isArray(pos) ? Math.max(...pos.map(p => p.string)) : 0;
+                if (b > 0) bassSet.add(b);
+            });
+            const sortedBass = Array.from(bassSet).sort((a, b) => b - a);
+            let validBass = this.selectedSelectorBass;
+            if (validBass !== 'All' && !bassSet.has(parseInt(validBass, 10))) {
+                validBass = sortedBass.length > 0 ? sortedBass[0] : 'All';
+            }
+            if ((validBass === 'All' || validBass === undefined) && sortedBass.length > 0) {
+                validBass = sortedBass[0];
+            }
+            this.selectedSelectorBass = validBass;
+
+            if (bassContainer) {
+                bassContainer.innerHTML = '';
+                sortedBass.forEach(b => {
+                    const btn = document.createElement('button');
+                    btn.className = `selector-btn ${String(b) === String(validBass) ? 'selected' : ''}`;
+                    btn.textContent = TranslationManager.lang === 'es' ? `Cuerda ${b}` : `Str ${b}`;
+                    btn.onclick = () => this.selectSelectorBass(b);
+                    bassContainer.appendChild(btn);
+                });
+            }
+
+            if (validBass !== 'All') {
+                bassKeys = catKeys.filter(k => {
+                    const pos = chords[k].positions || chords[k];
+                    const b = Array.isArray(pos) ? Math.max(...pos.map(p => p.string)) : 0;
+                    return String(b) === String(validBass);
+                });
+            }
         }
 
-        // 5. INVERSIONS (Sub-Level for Triads/Tetrads)
+        // 5. INVERSIONS
         const invContainer = document.getElementById('inversion-selector');
         let finalKeys = bassKeys;
-
         if (invContainer) {
             if (!this.beginnerMode && (validCat === 'Triad' || validCat === 'Tetrad')) {
                 invContainer.style.display = 'flex';
-                
-                // Collect specific inversion tags from the currently filtered keys
-                const inversions = new Set();
                 const invTagList = ['Root-Pos', '1st-Inv', '2nd-Inv', '3rd-Inv', 'Drop2', 'Drop3'];
-                
-                // Use bassKeys to only show relevant inversions
+                const inversions = new Set();
                 bassKeys.forEach(k => {
-                    const data = chords[k];
-                    if(data.tags) {
-                        data.tags.forEach(t => {
-                            if(invTagList.includes(t)) inversions.add(t);
-                        });
-                    }
+                    (chords[k].tags || []).forEach(t => { if (invTagList.includes(t)) inversions.add(t); });
                 });
-
-                const invOrder = ['Root-Pos', '1st-Inv', '2nd-Inv', '3rd-Inv', 'Drop2', 'Drop3'];
-                const sortedInvs = Array.from(inversions).sort((a,b) => {
-                    let ia = invOrder.indexOf(a);
-                    let ib = invOrder.indexOf(b);
-                    if(ia === -1) ia = 99; 
-                    if(ib === -1) ib = 99;
-                    return ia - ib;
-                });
-
+                const sortedInvs = Array.from(inversions).sort((a, b) => invTagList.indexOf(a) - invTagList.indexOf(b));
                 let validInv = this.selectedSelectorInversion;
-                if (!inversions.has(validInv)) {
-                    validInv = sortedInvs.length > 0 ? sortedInvs[0] : null;
-                }
+                if (!inversions.has(validInv)) validInv = sortedInvs.length > 0 ? sortedInvs[0] : null;
                 this.selectedSelectorInversion = validInv;
 
                 invContainer.innerHTML = '';
-                
                 sortedInvs.forEach(inv => {
                     const btn = document.createElement('button');
                     btn.className = `selector-btn ${inv === validInv ? 'selected' : ''}`;
-                    const label = TranslationManager.t ? (TranslationManager.t(inv) || inv) : inv;
-                    btn.textContent = label;
+                    btn.textContent = TranslationManager.t(inv);
                     btn.onclick = () => this.selectSelectorInversion(inv);
                     invContainer.appendChild(btn);
                 });
 
-                // Filter final keys by Inversion
                 if (validInv) {
-                    finalKeys = bassKeys.filter(k => {
-                        const data = chords[k];
-                        return data.tags && data.tags.includes(validInv);
-                    });
+                    finalKeys = bassKeys.filter(k => chords[k].tags && chords[k].tags.includes(validInv));
                 }
-
             } else {
                 invContainer.style.display = 'none';
             }
         }
 
-        // 5. VARIATIONS
+        // 6. VARIATIONS
         const varContainer = document.getElementById('variation-selector');
-        if(varContainer) {
-            // Always show if there is at least one key, so user sees what is selected.
-            // Especially in Beginner mode to confirm "C Open" is active.
-            if (finalKeys.length === 0) {
-                varContainer.style.display = 'none';
-            } else {
-                varContainer.style.display = ''; // Revert to CSS (grid)
-            }
-
+        if (varContainer) {
+            varContainer.style.display = finalKeys.length === 0 ? 'none' : '';
             varContainer.innerHTML = '';
-            
-            finalKeys.sort((a,b) => {
-                 const extract = (s) => {
-                     const m = s.match(/(\d+)fr/);
-                     return m ? parseInt(m[1]) : 0;
-                 };
-                 const fa = extract(a);
-                 const fb = extract(b);
-                 if(fa !== fb) return fa - fb;
-                 return a.localeCompare(b);
+
+            finalKeys.sort((a, b) => {
+                const extract = s => { const m = s.match(/(\d+)fr/); return m ? parseInt(m[1], 10) : 0; };
+                const fa = extract(a), fb = extract(b);
+                return fa !== fb ? fa - fb : a.localeCompare(b);
             });
 
             finalKeys.forEach(k => {
                 const pIdx = k.indexOf('(');
                 let label = k;
-                if(pIdx !== -1) {
-                    label = k.substring(pIdx+1, k.length-1);
-
-                    // Refined Label Logic: Remove redundant Category/Inversion info
-                    const cat = this.selectedSelectorCategory;
-                    if(cat && cat !== 'All') {
-                         if(label.startsWith(cat + ' ')) label = label.substring(cat.length + 1);
+                if (pIdx !== -1) {
+                    label = k.substring(pIdx + 1, k.length - 1);
+                    if (validCat && validCat !== 'All' && label.startsWith(validCat + ' ')) {
+                        label = label.substring(validCat.length + 1);
                     }
                     const inv = this.selectedSelectorInversion;
-                    if(inv && inv !== 'All') {
-                        let remove = '';
-                        if(inv === 'Root-Pos') remove = 'Root';
-                        else if(inv === '1st-Inv') remove = 'Inv 1';
-                        else if(inv === '2nd-Inv') remove = 'Inv 2';
-                        if(remove) label = label.replace(remove, '').trim();
+                    if (inv && inv !== 'All') {
+                        const remove = inv === 'Root-Pos' ? 'Root' : (inv === '1st-Inv' ? 'Inv 1' : (inv === '2nd-Inv' ? 'Inv 2' : ''));
+                        if (remove) label = label.replace(remove, '').trim();
                     }
                 } else {
-                     // Attempt to get a descriptive label by stripping Root and Type
-                     let clean = k;
-                     if(clean.startsWith(this.selectedSelectorRoot)) {
-                         clean = clean.substring(this.selectedSelectorRoot.length).trim();
-                     }
-                     
-                     // If the remainder starts with the type (e.g. "m Open", "7 Open"), strip it too
-                     // to leave just the variant description (e.g. "Open")
-                     const type = this.selectedSelectorType; 
-                     if (type && type !== 'Major' && type !== 'All') {
-                         if (clean.startsWith(type)) {
-                             clean = clean.substring(type.length).trim();
-                         }
-                     }
-                     
-                     label = clean;
-                     if(!label) {
-                         // Fallback: Use tags to identify
-                         const d = LibraryManager.data.chords[k];
-                         if (d && d.tags) {
-                            if(d.tags.includes('Open')) label = "Open";
-                            else if(d.tags.includes('Barre')) label = "Barre";
-                            else if(d.tags.includes('Triad')) label = "Triad";
-                            else if(d.tags.includes('Tetrad')) label = "Tetrad";
-                            else label = "Pos 1";
-                         } else {
-                             label = "Pos 1";
-                         }
-                     }
+                    label = TranslationManager.t('Open');
                 }
-                if(label.startsWith("Barre ")) label = label.substring(6); 
-                
-                const chordData = LibraryManager.data.chords[k];
-                const tags = chordData.tags || [];
-                let tagText = "";
-                tags.forEach(t => {
-                    if(t.includes('Shape')) tagText = t;
-                });
+                if (label.startsWith('Barre ')) label = label.substring(6);
+
+                const tags = chords[k].tags || [];
+                const shapeTag = tags.find(t => t.includes('Shape')) || '';
 
                 const btn = document.createElement('div');
                 btn.className = `variation-btn ${GuitarApp.currentChordName === k ? 'active' : ''}`;
                 btn.onclick = () => GuitarApp.setChord(k);
-                btn.innerHTML = `<span>${label}</span> <span class="variation-tag">${tagText}</span>`;
+                btn.innerHTML = `<span>${label}</span> <span class="variation-tag">${shapeTag ? TranslationManager.t(shapeTag) : ''}</span>`;
                 varContainer.appendChild(btn);
             });
         }
     },
 
-    renderChordButtons() { this.renderSelectors(); },
-
-
     renderDiagram(chordName) {
         const fullChord = LibraryManager.data.chords[chordName];
-        if(!fullChord) return;
-        const chord = fullChord.positions || fullChord; 
+        if (!fullChord) return;
         const tags = fullChord.tags || [];
 
-        const stringNames = ['e', 'B', 'G', 'D', 'A', 'E'];
-        
-        let html = '';
-        if(tags.length) {
-            html += `
-                ${tags.map(t => {
-                    const label = TranslationManager.t(t);
-                    return `<span>${label}</span>`;
-                }).join('')}
-            `;
-        }
-
         const fingerList = document.getElementById('finger-list');
-        if(fingerList) fingerList.innerHTML = html;
-
-        const frets = chord.map(c => c.fret).filter(f => f > 0);
-        const minFret = frets.length ? Math.min(...frets) : 1;
-        const maxFret = frets.length ? Math.max(...frets) : 1;
-        
-        let startFret = 1;
-        if (maxFret > 4) startFret = minFret;
-
-        const numCols = 5; 
-        let board = '<pre>  Frm:  ';
-        for(let i=0; i<numCols; i++) {
-            board += (startFret + i).toString().padEnd(4);
+        if (fingerList) {
+            fingerList.innerHTML = tags.map(t => `<span>${TranslationManager.t(t)}</span>`).join('');
         }
-        board += '\n';
 
-        const label = startFret === 1 ? '  nut ' : `fr${startFret}`.padEnd(6);
-        board += label + '─' + '┬───'.repeat(numCols) + '\n';
-
-        for(let s=1; s<=6; s++) {
-            const lbl = stringNames[s-1].padEnd(1);
-            
-            // Check for Open/Muted
-            // Note: chord array only contains played notes. Missing means muted/x.
-            const pos = chord.find(c => c.string === s);
-            let marker = ' ';
-            if(!pos) marker = 'x';
-            else if(pos.fret === 0) marker = 'o';
-
-            let line = ` ${marker} ${lbl} │`;
-            for(let i=0; i<numCols; i++) {
-                const f = startFret + i;
-                const hit = chord.find(c => c.string === s && c.fret === f);
-                // Adjust finger display: use finger number if defined > 0, else maybe just dot?
-                // Using finger+1 (data is 0-indexed fingers 0..3) -> 1..4.
-                // Shapes.js uses finger 0=Index. Display 1.
-                // Barre logic might imply multiple fingers? No, data has explicit fingers.
-                // Thumb is T? Generally not supported yet but just in case.
-                
-                let val = '●'; // Default dot
-                if(hit && hit.finger !== undefined && hit.finger >= 0) val = (hit.finger + 1).toString();
-                // If finger is -1 (e.g. some generated?) use T or dot
-                if(hit && hit.finger === -1) val = 'T';
-
-                line += hit ? ` ${val} │` : '───│';
-            }
-            board += line + '\n';
+        const svgHost = document.getElementById('fretboard-svg');
+        if (svgHost) {
+            svgHost.innerHTML = renderChordSVG(fullChord);
         }
-        board += '</pre>';
-        const fbText = document.getElementById('fretboard-text');
-        if(fbText) fbText.innerHTML = board;
+
+        const tipEl = document.getElementById('beginner-tip');
+        if (tipEl) {
+            tipEl.textContent = getBeginnerTip(fullChord, TranslationManager.lang);
+        }
     }
 };
 
-// ==========================================
-// EXPORT GLOBALS FOR HTML
-// ==========================================
 window.libraryManager = LibraryManager;
 window.uiManager = uiManager;
-
-// Modal Logic Globals
-// togglePanel removed in favor of uiManager methods
-window.togglePanel = function() { console.warn("togglePanel is deprecated"); };
-
-
-
-// Removed Modal Logic
 
 // --- BOOTSTRAP ---
 (async function bootstrap() {
     try {
         await LibraryManager.init();
-        
-        // Force Spanish Config on Load
-        TranslationManager.setLang('es');
-        
         GuitarApp.init();
-
-        // Apply Beginner Mode Default UI State (Button Text etc)
-        // Since setLang updates UI, we need to make sure the button has correct text/style.
-        // We can just call toggleBeginnerMode twice? No, that would toggle logic.
-        // Let's manually set the button state match defaults.
-        const btn = document.getElementById('beginner-btn');
-        if(btn) {
-           // Default is beginnerMode=true
-           btn.innerHTML = TranslationManager.t("beginner");
-           btn.style.opacity = '1';
-           btn.style.borderColor = '#4ADE80';
-           btn.style.color = '#4ADE80';
-        }
-
+        TranslationManager.setLang('es');
+        uiManager.refreshDynamicLabels();
         uiManager.renderSelectors();
-
-        const keys = Object.keys(LibraryManager.data.chords);
-        const firstChord = keys.length > 0 ? keys[0] : 'C'; 
-        GuitarApp.setChord('C Open'); // Force C Open for beginner start
-
-        // if (window.innerWidth <= 768) {
-        //     window.togglePanel();
-        // }
-    } catch(e) {
-        console.error("Bootstrap failed:", e);
-        alert("App startup failed: " + e);
+        GuitarApp.setChord('C Open', { playAudio: false });
+        GuitarApp.setCameraView('pov', true);
+    } catch (e) {
+        console.error('Bootstrap failed:', e);
     }
 })();

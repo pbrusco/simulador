@@ -110,9 +110,9 @@ export const SHAPES = {
         rootString: 6,
         offsets: [
             { string: 6, fret: 0, finger: 0 },
-            { string: 5, fret: 2, finger: 2 },
+            { string: 5, fret: 2, finger: 3 },
             { string: 4, fret: 1, finger: 1 },
-            { string: 3, fret: 1, finger: 3 },
+            { string: 3, fret: 1, finger: 2 },
             { string: 2, fret: 0, finger: 0 },
             { string: 1, fret: 0, finger: 0 }
         ]
@@ -122,8 +122,8 @@ export const SHAPES = {
         rootString: 5,
         offsets: [
             { string: 5, fret: 0, finger: 0 },
-            { string: 4, fret: 2, finger: 1 },
-            { string: 3, fret: 1, finger: 2 },
+            { string: 4, fret: 2, finger: 2 },
+            { string: 3, fret: 1, finger: 1 },
             { string: 2, fret: 2, finger: 3 },
             { string: 1, fret: 0, finger: 0 }
         ]

@@ -51,11 +51,11 @@ export const OPEN_CHORDS = {
         tags: ['7', 'Open']
     },
     'D7 Open': {
-        positions: [ { string: 3, fret: 2, finger: 0 }, { string: 1, fret: 2, finger: 1 }, { string: 2, fret: 1, finger: 2 }, { string: 4, fret: 0, finger: -1 } ],
+        positions: [ { string: 2, fret: 1, finger: 0 }, { string: 3, fret: 2, finger: 1 }, { string: 1, fret: 2, finger: 2 }, { string: 4, fret: 0, finger: -1 } ],
         tags: ['7', 'Open']
     },
     'G7 Open': {
-        positions: [ { string: 6, fret: 3, finger: 0 }, { string: 5, fret: 2, finger: 1 }, { string: 1, fret: 1, finger: 2 }, { string: 2, fret: 0, finger: -1 }, { string: 3, fret: 0, finger: -1 }, { string: 4, fret: 0, finger: -1 } ],
+        positions: [ { string: 1, fret: 1, finger: 0 }, { string: 5, fret: 2, finger: 1 }, { string: 6, fret: 3, finger: 2 }, { string: 2, fret: 0, finger: -1 }, { string: 3, fret: 0, finger: -1 }, { string: 4, fret: 0, finger: -1 } ],
         tags: ['7', 'Open']
     },
     'C7 Open': {
@@ -83,11 +83,11 @@ export const OPEN_CHORDS = {
         tags: ['Maj7', 'Open']
     },
     'FMaj7 Open': {
-        positions: [ { string: 4, fret: 3, finger: 0 }, { string: 3, fret: 2, finger: 1 }, { string: 2, fret: 1, finger: 2 }, { string: 1, fret: 0, finger: -1 } ],
+        positions: [ { string: 2, fret: 1, finger: 0 }, { string: 3, fret: 2, finger: 1 }, { string: 4, fret: 3, finger: 2 }, { string: 1, fret: 0, finger: -1 } ],
         tags: ['Maj7', 'Open']
     },
     'GMaj7 Open': {
-        positions: [ { string: 6, fret: 3, finger: 0 }, { string: 5, fret: 2, finger: 1 }, { string: 1, fret: 2, finger: 2 }, { string: 4, fret: 0, finger: -1 }, { string: 3, fret: 0, finger: -1 }, { string: 2, fret: 0, finger: -1 } ],
+        positions: [ { string: 5, fret: 2, finger: 0 }, { string: 1, fret: 2, finger: 1 }, { string: 6, fret: 3, finger: 2 }, { string: 4, fret: 0, finger: -1 }, { string: 3, fret: 0, finger: -1 }, { string: 2, fret: 0, finger: -1 } ],
         tags: ['Maj7', 'Open']
     },
 

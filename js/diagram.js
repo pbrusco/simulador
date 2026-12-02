@@ -148,23 +148,23 @@ export function getBeginnerTip(chordData, lang = 'es') {
 
     if (isBarre) {
         return lang === 'es'
-            ? '💡 Cejilla: gira levemente el dedo índice hacia su borde lateral y apoya el pulgar en el centro trasero del mástil para hacer palanca.'
-            : '💡 Barre: roll your index finger slightly onto its bony side and press your thumb against the center-back of the neck for leverage.';
+            ? 'Cejilla: gira levemente el índice hacia su borde lateral y apoya el pulgar en el centro trasero del mástil para hacer palanca.'
+            : 'Barre: roll your index finger slightly onto its bony side and press your thumb against the center-back of the neck for firm support.';
     }
 
     if (hasOpenStrings && hasMutedBass) {
         return lang === 'es'
-            ? '💡 Arquea bien los dedos para presionar con las yemas y dejar sonar las cuerdas al aire. Evita rasguear la 6ª cuerda (×).'
-            : '💡 Arch your fingers so only the fingertips press the strings, letting open strings ring clearly. Avoid strumming the muted 6th string (×).';
+            ? 'Arquea bien los dedos para presionar con las yemas y dejar sonar las cuerdas al aire. Evita rasguear la 6ª cuerda (×).'
+            : 'Arch your fingers so only the fingertips press the strings, letting open strings ring clearly. Avoid strumming the muted 6th string (×).';
     }
 
     if (hasOpenStrings) {
         return lang === 'es'
-            ? '💡 Presiona justo detrás del traste metálico (no encima) y mantén los dedos arqueados para no apagar las cuerdas al aire.'
-            : '💡 Press just behind the fret wire (not on top of it) and keep your fingers arched so open strings ring cleanly.';
+            ? 'Presiona justo detrás del traste metálico (no encima) y mantén los dedos arqueados para no apagar las cuerdas al aire.'
+            : 'Press just behind the fret wire (not on top of it) and keep your fingers arched so open strings ring cleanly.';
     }
 
     return lang === 'es'
-        ? '💡 Mantén el pulgar detrás del mástil frente al dedo medio y presiona justo detrás de cada traste con la punta del dedo.'
-        : '💡 Keep your thumb behind the neck opposite your middle finger and fret just behind each wire with your fingertips.';
+        ? 'Mantén el pulgar detrás del mástil frente al dedo medio y presiona justo detrás de cada traste con la punta del dedo.'
+        : 'Keep your thumb behind the neck opposite your middle finger and fret just behind each wire with your fingertips.';
 }

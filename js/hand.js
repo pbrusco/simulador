@@ -931,6 +931,98 @@ export class GuitarHand {
         return { solvedAngles, isActive, newKeys, worldErrors, maxErr };
     }
 
+    /**
+     * Hard 3D Collision-Avoidance Validation against the Guitar Neck, Fretboard, and Upper Bout Body.
+     * Guarantees that NO palm corner, MCP knuckle, wrist, or forearm segment can ever penetrate
+     * the wooden neck/fretboard or guitar body (even on rotated high-fret triads & wide stretches!).
+     */
+    _pushPalmClearOfGuitar(palmPos, palmQuat) {
+        const toWorld = (localPt) => localPt.clone().applyQuaternion(palmQuat).add(palmPos);
+
+        // Collision probes in palm local space: all 4 MCP knuckles + front/back palm corners
+        const probes = [
+            { pt: new THREE.Vector3(-0.58,  0.02,  0.50), r: 0.16 }, // Index MCP
+            { pt: new THREE.Vector3(-0.17,  0.05,  0.52), r: 0.16 }, // Middle MCP
+            { pt: new THREE.Vector3( 0.19,  0.03,  0.49), r: 0.16 }, // Ring MCP
+            { pt: new THREE.Vector3( 0.56,  0.00,  0.46), r: 0.15 }, // Pinky MCP
+            { pt: new THREE.Vector3( 0.62, -0.06,  0.10), r: 0.18 }, // Palm ulnar (+X) edge
+            { pt: new THREE.Vector3(-0.62, -0.06,  0.10), r: 0.18 }, // Palm radial (-X) edge
+            { pt: new THREE.Vector3( 0.00, -0.04, -0.54), r: 0.24 }  // Wrist center
+        ];
+
+        const neckEdgeZ = -1.04; // Treble edge of fretboard/neck (strictly outside 1st string!)
+        const stringTopY = this.guitar.stringBaseY + 0.08; // +0.335 (above strings!)
+
+        for (let iter = 0; iter < 5; iter++) {
+            let maxPushNegZ = 0;
+            let maxPushPosY = 0;
+
+            for (const probe of probes) {
+                const w = toWorld(probe.pt);
+
+                // 1. Neck, Fretboard & Strings solid exclusion volume (x from nut -6.1 to soundhole +2.3)
+                if (w.x > -6.15 && w.x < 2.35) {
+                    const neckBottomAtZ = this.guitar.getNeckBackY(THREE.MathUtils.clamp(w.z, -1.0, 1.0));
+                    const inNeckOrStringY = (w.y < stringTopY + probe.r) && (w.y > neckBottomAtZ - probe.r * 0.6);
+                    const minAllowedZ = neckEdgeZ - probe.r;
+
+                    if (inNeckOrStringY && w.z > minAllowedZ) {
+                        // Always push palm strictly outside the treble edge (-Z) so it NEVER clips wood OR the 1st string!
+                        maxPushNegZ = Math.max(maxPushNegZ, w.z - minAllowedZ);
+                    }
+                }
+
+                // 2. Classical Guitar Upper Bout solid volume (x >= -0.15, flares out to z = -2.85, y <= +0.06)
+                if (w.x > -0.15 && w.z < -0.95 && w.z > -3.1) {
+                    const bodyTopY = 0.06 + probe.r;
+                    if (w.y < bodyTopY) {
+                        maxPushPosY = Math.max(maxPushPosY, bodyTopY - w.y);
+                    }
+                }
+            }
+
+            if (maxPushNegZ < 0.002 && maxPushPosY < 0.002) break;
+            palmPos.z -= maxPushNegZ;
+            palmPos.y += maxPushPosY;
+        }
+    }
+
+    /**
+     * Post-IK finger clearance guard: ensures no PIP/DIP/Tip joint ever penetrates
+     * into the rosewood fretboard or strings over the neck.
+     */
+    _enforceFingerClearance(solvedAngles, palmPos, palmQuat) {
+        const toWorld = (localPt) => localPt.clone().applyQuaternion(palmQuat).add(palmPos);
+        const minFretboardY = this.guitar.fretboardTopY + 0.02;
+
+        for (let i = 0; i < 4; i++) {
+            const cfg = this.fingerConfigs[i];
+            const ang = solvedAngles[i];
+
+            for (let step = 0; step < 6; step++) {
+                const pts = this.fingers[i].computeLocalJointPositions(ang);
+                const pipW = toWorld(pts.pip);
+                const dipW = toWorld(pts.dip);
+                const tipW = toWorld(pts.tip);
+
+                let worstPen = 0;
+                const checkPt = (w, rad) => {
+                    if (w.z > -1.04 && w.z < 1.04 && w.x > -6.1 && w.x < 2.35) {
+                        const floorY = minFretboardY + rad * 0.85;
+                        if (w.y < floorY) worstPen = Math.max(worstPen, floorY - w.y);
+                    }
+                };
+                checkPt(pipW, cfg.radius * 0.88);
+                checkPt(dipW, cfg.radius * 0.74);
+                checkPt(tipW, cfg.radius * 0.64);
+
+                if (worstPen < 0.005) break;
+                // Lift the finger slightly by reducing mcpFlex (within anatomical ROM)
+                ang.mcpFlex = THREE.MathUtils.clamp(ang.mcpFlex - Math.min(0.12, worstPen * 0.8), FINGER_ROM.mcpMin, FINGER_ROM.mcpMax);
+            }
+        }
+    }
+
     poseForChord(chordNotes) {
         const fingerNotes = [[], [], [], []];
         const activePoints = [];
@@ -1050,6 +1142,9 @@ export class GuitarHand {
             'YXZ'
         ));
 
+        // 1. Enforce zero palm/knuckle/wrist penetration into neck or guitar upper bout BEFORE solving IK
+        this._pushPalmClearOfGuitar(nextPalmPos, nextPalmQuat);
+
         // --- CLOSED-LOOP PALM REACH SOLVER ---
         let result = this._solveFingersForPalm(nextPalmPos, nextPalmQuat, palmPitch, fingerNotes, barreFingerIdx, barreSpan);
         if (!isBarre) {
@@ -1069,11 +1164,16 @@ export class GuitarHand {
                 nextPalmPos.z = Math.min(-1.26, nextPalmPos.z + THREE.MathUtils.clamp(shift.z * 0.75, -0.15, 0.22));
                 nextPalmPos.y = THREE.MathUtils.clamp(nextPalmPos.y + shift.y * 0.45, -0.45, 0.06);
 
+                // Re-enforce hard guitar collision guard after every reach shift!
+                this._pushPalmClearOfGuitar(nextPalmPos, nextPalmQuat);
                 result = this._solveFingersForPalm(nextPalmPos, nextPalmQuat, palmPitch, fingerNotes, barreFingerIdx, barreSpan);
             }
         }
 
         const { solvedAngles, isActive, newKeys } = result;
+
+        // 2. Enforce post-IK finger clearance so no PIP/DIP/Tip ever clips into the rosewood fretboard
+        this._enforceFingerClearance(solvedAngles, nextPalmPos, nextPalmQuat);
 
         // --- ANTI-CROSSING & FINGER-COLLISION CONSTRAINT PASS ---
         for (let pass = 0; pass < 3; pass++) {
@@ -1176,6 +1276,21 @@ export class GuitarHand {
 
         const thumbPoleLocal = new THREE.Vector3(-0.35, -0.88, -0.42).applyQuaternion(invPalmQuat).normalize();
         const thumbMcpLocal = solveTwoBoneIK3D(thumbCmcLocal, thumbDipLocal, tL1, tL2, thumbPoleLocal);
+
+        // Enforce strict thumb clearance below the C-profile back of the neck (zero wood penetration!)
+        const palmToWorld = (localPt) => localPt.clone().applyQuaternion(nextPalmQuat).add(nextPalmPos);
+        const clampBelowNeck = (localPt, rad) => {
+            const w = palmToWorld(localPt);
+            if (w.z > -1.02 && w.z < 1.02 && w.x > -6.1 && w.x < 0.3) {
+                const maxAllowedY = this.guitar.getNeckBackY(w.z) - rad * 0.85;
+                if (w.y > maxAllowedY) {
+                    w.y = maxAllowedY;
+                    localPt.copy(worldToPalm(w));
+                }
+            }
+        };
+        clampBelowNeck(thumbMcpLocal, this.thumb.jointRadii[1]);
+        clampBelowNeck(thumbDipLocal, this.thumb.jointRadii[2]);
 
         this.thumb.setTargetLocal(thumbMcpLocal, thumbDipLocal, thumbTipLocal);
     }

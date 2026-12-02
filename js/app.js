@@ -11,6 +11,7 @@ import { GuitarModel } from './guitar.js';
 import { GuitarHand, FINGER_COLORS } from './hand.js';
 import { SoundManager } from './audio.js';
 import { renderChordSVG, getBeginnerTip } from './diagram.js';
+import { CHROMATIC_NOTES, SCALES, getScaleDegrees, isChordInScale } from './theory.js';
 
 // ==========================================
 // TRANSLATION MANAGER
@@ -19,9 +20,9 @@ const TranslationManager = {
     lang: 'es',
     dict: {
         en: {
-            title: '🎸 Hand Simulator',
-            beginner: '🎓 Beginner',
-            advanced: '🚀 Advanced',
+            title: 'Chord Simulator',
+            beginner: 'Beginner',
+            advanced: 'Advanced',
             strum: 'Strum',
             arpeggio: 'Arpeggio',
             view_lbl: 'View:',
@@ -29,9 +30,11 @@ const TranslationManager = {
             view_pov: 'Player',
             view_thumb: 'Thumb',
             view_top: 'Chart',
-            hand_solid: '🖐️ Solid',
-            hand_ghost: '👻 X-Ray',
-            hand_hidden: '🙈 Hidden',
+            hand_solid: 'Solid',
+            hand_ghost: 'X-Ray',
+            hand_hidden: 'Hidden',
+            key_all: 'Key: All (Free)',
+            key_prefix: 'Key: ',
             f_index: 'Index',
             f_middle: 'Middle',
             f_ring: 'Ring',
@@ -51,9 +54,9 @@ const TranslationManager = {
             'EMaj7-Shape': 'EMaj7-Shape', 'AMaj7-Shape': 'AMaj7-Shape'
         },
         es: {
-            title: '🎸 Simulador de Mano',
-            beginner: '🎓 Principiante',
-            advanced: '🚀 Avanzado',
+            title: 'Simulador de Acordes',
+            beginner: 'Principiante',
+            advanced: 'Avanzado',
             strum: 'Rasguear',
             arpeggio: 'Arpegio',
             view_lbl: 'Vista:',
@@ -61,9 +64,11 @@ const TranslationManager = {
             view_pov: 'Guitarrista',
             view_thumb: 'Pulgar',
             view_top: 'Diagrama',
-            hand_solid: '🖐️ Sólida',
-            hand_ghost: '👻 Rayos X',
-            hand_hidden: '🙈 Oculta',
+            hand_solid: 'Sólida',
+            hand_ghost: 'Rayos X',
+            hand_hidden: 'Oculta',
+            key_all: 'Tonalidad: Todas',
+            key_prefix: 'Tonalidad: ',
             f_index: 'Índice',
             f_middle: 'Medio',
             f_ring: 'Anular',
@@ -100,6 +105,7 @@ const TranslationManager = {
         });
 
         uiManager.refreshDynamicLabels();
+        uiManager.renderKeyFilterControls();
         uiManager.renderSelectors();
         if (GuitarApp.currentChordName) {
             const monitor = document.getElementById('chord-monitor');
@@ -190,10 +196,10 @@ const GuitarApp = {
     cameraAnim: null,
 
     init() {
-        // Scene with deep studio gradient feel
+        // Warm ebony studio ground harmonizing with Spanish cedar & rosewood
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0x0f172a);
-        this.scene.fog = new THREE.Fog(0x0f172a, 18, 42);
+        this.scene.background = new THREE.Color(0x12100e);
+        this.scene.fog = new THREE.Fog(0x12100e, 18, 42);
 
         this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 100);
 
@@ -530,7 +536,61 @@ const uiManager = {
     selectedSelectorCategory: 'All',
     selectedSelectorBass: 'All',
     selectedSelectorInversion: 'All',
+    selectedKeyRoot: 'All',
+    selectedKeyScale: 'major',
     beginnerMode: false,
+
+    renderKeyFilterControls() {
+        const rootSel = document.getElementById('key-root-select');
+        const scaleSel = document.getElementById('key-scale-select');
+        if (!rootSel || !scaleSel) return;
+
+        const isActive = this.selectedKeyRoot !== 'All';
+        rootSel.innerHTML = '';
+
+        const allOpt = document.createElement('option');
+        allOpt.value = 'All';
+        allOpt.textContent = TranslationManager.t('key_all');
+        rootSel.appendChild(allOpt);
+
+        CHROMATIC_NOTES.forEach(note => {
+            const opt = document.createElement('option');
+            opt.value = note;
+            opt.textContent = `${TranslationManager.t('key_prefix')}${TranslationManager.translateRoot(note)}`;
+            rootSel.appendChild(opt);
+        });
+        rootSel.value = this.selectedKeyRoot;
+        rootSel.classList.toggle('active-filter', isActive);
+
+        scaleSel.innerHTML = '';
+        Object.entries(SCALES).forEach(([id, sc]) => {
+            const opt = document.createElement('option');
+            opt.value = id;
+            opt.textContent = sc.label[TranslationManager.lang] || sc.label.es;
+            scaleSel.appendChild(opt);
+        });
+        scaleSel.value = this.selectedKeyScale;
+        scaleSel.disabled = !isActive;
+        scaleSel.classList.toggle('active-filter', isActive);
+    },
+
+    setKeyFilter(keyRoot, scaleId) {
+        if (keyRoot !== null) this.selectedKeyRoot = keyRoot;
+        if (scaleId !== null) this.selectedKeyScale = scaleId;
+
+        this.renderKeyFilterControls();
+
+        // When activating a key, jump directly to its tonic root so user sees the scale's I chord immediately!
+        if (this.selectedKeyRoot !== 'All') {
+            this.selectedSelectorRoot = this.selectedKeyRoot;
+            const degrees = getScaleDegrees(this.selectedKeyRoot, this.selectedKeyScale);
+            const tonicRoman = degrees[0]?.roman || 'I';
+            this.selectedSelectorType = tonicRoman === tonicRoman.toLowerCase() ? 'm' : 'Major';
+        }
+
+        this.renderSelectors();
+        this.tryAutoSelectChord();
+    },
 
     refreshDynamicLabels() {
         const bgBtn = document.getElementById('beginner-btn');
@@ -539,10 +599,10 @@ const uiManager = {
             bgBtn.classList.toggle('advanced', !this.beginnerMode);
         }
 
-        const handBtn = document.getElementById('hand-toggle-btn');
-        if (handBtn && GuitarApp.hand) {
+        const handLabel = document.getElementById('hand-toggle-label');
+        if (handLabel && GuitarApp.hand) {
             const modeKey = `hand_${GuitarApp.hand.visibilityMode}`;
-            handBtn.textContent = TranslationManager.t(modeKey);
+            handLabel.textContent = TranslationManager.t(modeKey);
         }
     },
 
@@ -579,9 +639,14 @@ const uiManager = {
     toggleMute() {
         const muted = SoundManager.toggleMute();
         const btn = document.getElementById('mute-btn');
+        const icon = document.getElementById('mute-icon');
         if (btn) {
-            btn.style.opacity = muted ? '0.5' : '1';
-            btn.textContent = muted ? '🔇' : '🔊';
+            btn.style.opacity = muted ? '0.55' : '1';
+        }
+        if (icon) {
+            icon.innerHTML = muted
+                ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>'
+                : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>';
         }
     },
 
@@ -688,6 +753,9 @@ const uiManager = {
 
         const keys = Object.keys(LibraryManager.data.chords);
         const candidates = keys.filter(k => {
+            if (this.selectedKeyRoot !== 'All' && !isChordInScale(k, this.selectedKeyRoot, this.selectedKeyScale)) {
+                return false;
+            }
             if (!k.startsWith(root)) return false;
             const afterRoot = k[root.length];
             if (afterRoot === '#' || afterRoot === 'b') return false;
@@ -748,6 +816,17 @@ const uiManager = {
             if (catContainer) catContainer.style.display = 'flex';
         }
 
+        // Apply diatonic key/mode filter when active
+        const keyActive = this.selectedKeyRoot !== 'All';
+        const degreeMap = {};
+        let orderedScaleRoots = null;
+        if (keyActive) {
+            keys = keys.filter(k => isChordInScale(k, this.selectedKeyRoot, this.selectedKeyScale));
+            const degrees = getScaleDegrees(this.selectedKeyRoot, this.selectedKeyScale);
+            orderedScaleRoots = degrees.map(d => d.note);
+            degrees.forEach(d => { degreeMap[d.note] = d.roman; });
+        }
+
         const notesOrder = ['C', 'C#', 'Db', 'D', 'D#', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'G#', 'Ab', 'A', 'A#', 'Bb', 'B'];
 
         // 1. ROOTS
@@ -761,17 +840,25 @@ const uiManager = {
             }
         });
 
+        const sortedRoots = orderedScaleRoots
+            ? orderedScaleRoots.filter(n => roots.has(n))
+            : notesOrder.filter(n => roots.has(n));
+
         let validRoot = this.selectedSelectorRoot;
-        if (!roots.has(validRoot) && roots.size > 0) validRoot = 'C';
+        if (!roots.has(validRoot) && sortedRoots.length > 0) validRoot = sortedRoots[0];
         this.selectedSelectorRoot = validRoot;
 
         const rootContainer = document.getElementById('root-selector');
         if (rootContainer) {
             rootContainer.innerHTML = '';
-            notesOrder.filter(n => roots.has(n)).forEach(r => {
+            sortedRoots.forEach(r => {
                 const btn = document.createElement('button');
                 btn.className = `selector-btn ${r === validRoot ? 'selected' : ''}`;
-                btn.textContent = TranslationManager.translateRoot(r);
+                const rootLabel = TranslationManager.translateRoot(r);
+                const roman = degreeMap[r];
+                btn.innerHTML = roman
+                    ? `${rootLabel}<span class="degree-tag">${roman}</span>`
+                    : rootLabel;
                 btn.onclick = () => this.selectSelectorRoot(r);
                 rootContainer.appendChild(btn);
             });
@@ -1009,6 +1096,7 @@ window.uiManager = uiManager;
         GuitarApp.init();
         TranslationManager.setLang('es');
         uiManager.refreshDynamicLabels();
+        uiManager.renderKeyFilterControls();
         uiManager.renderSelectors();
         GuitarApp.setChord('C Open', { playAudio: false });
         GuitarApp.setCameraView('pov', true);

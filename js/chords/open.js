@@ -73,7 +73,7 @@ export const OPEN_CHORDS = {
         tags: ['m7', 'Open']
     },
     'Dm7 Open': {
-        positions: [ { string: 1, fret: 1, finger: 0 }, { string: 2, fret: 1, finger: 1 }, { string: 3, fret: 2, finger: 2 }, { string: 4, fret: 0, finger: -1 } ],
+        positions: [ { string: 1, fret: 1, finger: 0 }, { string: 2, fret: 1, finger: 0 }, { string: 3, fret: 2, finger: 1 }, { string: 4, fret: 0, finger: -1 } ],
         tags: ['m7', 'Open']
     },
 
@@ -107,7 +107,7 @@ export const OPEN_CHORDS = {
         tags: ['sus4', 'Open']
     },
     'Dsus4 Open': {
-        positions: [ { string: 3, fret: 2, finger: 0 }, { string: 1, fret: 3, finger: 1 }, { string: 2, fret: 3, finger: 2 }, { string: 4, fret: 0, finger: -1 } ],
+        positions: [ { string: 3, fret: 2, finger: 0 }, { string: 2, fret: 3, finger: 1 }, { string: 1, fret: 3, finger: 2 }, { string: 4, fret: 0, finger: -1 } ],
         tags: ['sus4', 'Open']
     },
     'Esus4 Open': {

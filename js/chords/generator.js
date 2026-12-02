@@ -23,26 +23,27 @@ function fretOffset(rootString, noteString, interval) {
     return offset;
 }
 
-// Assign fingers [1,2,3] sorted by fret ascending (ties: lower string gets higher finger)
+// Assign fingers [0,1,2] (Index, Middle, Ring) sorted by fret ascending
+// (open strings get -1; ties on same fret give lower finger to lower-pitched / higher-number string)
 function assignTriadFingers(positions) {
-    const sorted = positions.slice().sort((a, b) => {
+    const fretted = positions.filter(p => p.fret > 0).sort((a, b) => {
         if (a.fret !== b.fret) return a.fret - b.fret;
-        return b.string - a.string; // lower pitch (higher string#) gets lower finger
+        return b.string - a.string;
     });
-    sorted.forEach((p, i) => { p.finger = i + 1; }); // fingers 1, 2, 3
+    positions.forEach(p => { if (p.fret <= 0) p.finger = -1; });
+    fretted.forEach((p, i) => { p.finger = Math.min(3, i); });
     return positions;
 }
 
-// Assign tetrad fingers: root=0 (index), others [1,2,3] by fret ascending
+// Assign tetrad fingers [0,1,2,3] strictly sorted by fret ascending to prevent any finger crossing
+// (open strings get -1; ties on same fret give lower finger to lower-pitched / higher-number string)
 function assignTetradFingers(positions) {
-    const rootPos = positions.find(p => p.isRoot);
-    const others = positions.filter(p => !p.isRoot)
-        .sort((a, b) => {
-            if (a.fret !== b.fret) return a.fret - b.fret;
-            return b.string - a.string;
-        });
-    rootPos.finger = 0;
-    others.forEach((p, i) => { p.finger = i + 1; });
+    const fretted = positions.filter(p => p.fret > 0).sort((a, b) => {
+        if (a.fret !== b.fret) return a.fret - b.fret;
+        return b.string - a.string;
+    });
+    positions.forEach(p => { if (p.fret <= 0) p.finger = -1; });
+    fretted.forEach((p, i) => { p.finger = Math.min(3, i); });
     return positions;
 }
 

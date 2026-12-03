@@ -1088,6 +1088,22 @@ const uiManager = {
 
 window.libraryManager = LibraryManager;
 window.uiManager = uiManager;
+window.auditAllChords = function () {
+    const prevChord = GuitarApp.currentChordName;
+    const failed = [];
+    const keys = Object.keys(LibraryManager.data.chords);
+    for (const k of keys) {
+        const chordObj = LibraryManager.data.chords[k];
+        const notes = chordObj.positions || chordObj;
+        GuitarApp.hand.poseForChord(notes);
+        const violations = GuitarApp.hand.auditCurrentPose(notes);
+        if (violations.length > 0) {
+            failed.push({ chord: k, violations });
+        }
+    }
+    if (prevChord) GuitarApp.setChord(prevChord, { playAudio: false });
+    return { total: keys.length, failedCount: failed.length, sample: failed.slice(0, 20) };
+};
 
 // --- BOOTSTRAP ---
 (async function bootstrap() {

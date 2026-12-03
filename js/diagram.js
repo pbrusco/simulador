@@ -152,16 +152,36 @@ export function getBeginnerTip(chordData, lang = 'es') {
             : 'Barre: roll your index finger slightly onto its bony side and press your thumb against the center-back of the neck for firm support.';
     }
 
+    // Compute longitudinal (elbow in) vs transversal (elbow out) presentation from active fingers
+    const activeFretted = positions.filter(p => p.fret > 0 && p.finger >= 0 && p.finger < 4);
+    let slopeStr = 0;
+    if (activeFretted.length >= 2) {
+        const sorted = [...activeFretted].sort((a, b) => a.finger - b.finger);
+        slopeStr = sorted[sorted.length - 1].string - sorted[0].string; // negative => lower finger on bass, higher on treble (elbow in!)
+    }
+
     if (hasOpenStrings && hasMutedBass) {
         return lang === 'es'
-            ? 'Arquea bien los dedos para presionar con las yemas y dejar sonar las cuerdas al aire. Evita rasguear la 6ª cuerda (×).'
-            : 'Arch your fingers so only the fingertips press the strings, letting open strings ring clearly. Avoid strumming the muted 6th string (×).';
+            ? 'Abre ligeramente el codo hacia el clavijero, arquea los dedos para dejar sonar las cuerdas al aire y evita la 6ª cuerda (×).'
+            : 'Open your elbow slightly toward the headstock, arch your fingers so open strings ring clearly, and avoid the muted 6th string (×).';
     }
 
     if (hasOpenStrings) {
         return lang === 'es'
             ? 'Presiona justo detrás del traste metálico (no encima) y mantén los dedos arqueados para no apagar las cuerdas al aire.'
             : 'Press just behind the fret wire (not on top of it) and keep your fingers arched so open strings ring cleanly.';
+    }
+
+    if (slopeStr <= -2) {
+        return lang === 'es'
+            ? 'Acerca el codo al cuerpo para atacar el acorde en diagonal desde el costado, manteniendo la muñeca recta y sin tensión.'
+            : 'Tuck your elbow slightly toward your body to approach the chord diagonally from the side with a relaxed, straight wrist.';
+    }
+
+    if (slopeStr >= 2) {
+        return lang === 'es'
+            ? 'Separa levemente el codo del cuerpo hacia el clavijero para que el anular y meñique alcancen las cuerdas graves cómodamente.'
+            : 'Move your elbow slightly out toward the headstock so your ring and pinky fingers reach the bass strings comfortably.';
     }
 
     return lang === 'es'

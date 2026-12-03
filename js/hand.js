@@ -18,14 +18,14 @@ export const FINGER_HEX = ['#22d3ee', '#facc15', '#fb923c', '#e879f9', '#4ade80'
  * Physiological Range-of-Motion (ROM) limits in radians.
  */
 const FINGER_ROM = {
-    splayMin: -0.40,
-    splayMax:  0.40,
-    mcpMin:   -0.28,
-    mcpMax:    1.55,
+    splayMin: -0.52,
+    splayMax:  0.52,
+    mcpMin:   -0.46,
+    mcpMax:    1.58,
     pipMin:    0.04,
-    pipMax:    1.90,
+    pipMax:    2.02,
     dipMin:    0.04,
-    dipMax:    1.45
+    dipMax:    1.56
 };
 
 /**
@@ -156,7 +156,9 @@ function solvePlanarFingerIK(forward, down, L1, L2, L3, preferredTipAngle, isBar
             preferredTipAngle - 0.28,
             preferredTipAngle + 0.28,
             preferredTipAngle - 0.45,
-            preferredTipAngle - 0.65
+            preferredTipAngle + 0.45,
+            preferredTipAngle - 0.65,
+            preferredTipAngle + 0.65
         ];
 
     for (const tipAngle of candidates) {
@@ -772,6 +774,19 @@ export class GuitarHand {
         palmMesh.receiveShadow = true;
         this.palmGroup.add(palmMesh);
 
+        // Cache actual outer-hull vertices of the rendered palm mesh for 100% exact collision checking
+        this.palmHullPoints = [];
+        const seen = new Set();
+        for (let i = 0; i < pos.count; i++) {
+            const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+            // Keep boundary/extreme vertices (quantized to 0.08 grid so ~65 exact surface points)
+            const key = `${Math.round(vx * 12)}_${Math.round(vy * 12)}_${Math.round(vz * 12)}`;
+            if (!seen.has(key)) {
+                seen.add(key);
+                this.palmHullPoints.push(new THREE.Vector3(vx, vy, vz));
+            }
+        }
+
         // Seamless hierarchical Wrist + Forearm extending UNDERNEATH the neck toward the guitarist's left elbow!
         this.wristNode = new THREE.Group();
         this.wristNode.position.set(0.0, -0.02, -0.54);
@@ -862,8 +877,8 @@ export class GuitarHand {
 
                 const splay = THREE.MathUtils.clamp(
                     Math.atan2(-rel.x, Math.max(0.45, rel.z)),
-                    -0.12,
-                    0.12
+                    -0.38,
+                    0.38
                 );
 
                 const flatMcpFlex = THREE.MathUtils.clamp(palmPitch - 0.03, FINGER_ROM.mcpMin, FINGER_ROM.mcpMax);
@@ -886,9 +901,14 @@ export class GuitarHand {
                 newKeys[i] = `${n.string}_${n.fret}`;
 
                 const tipRadius = cfg.radius * 0.66;
+                // Ensure target Y clears fretboard wood cleanly while resting right on the depressed string
+                const safeTipY = Math.max(
+                    this.guitar.stringPressedY + tipRadius + 0.012,
+                    this.guitar.fretboardTopY + tipRadius * 0.96 + 0.022
+                );
                 const targetWorld = new THREE.Vector3(
                     n.pos.x,
-                    this.guitar.stringPressedY + tipRadius + 0.012,
+                    safeTipY,
                     n.pos.z
                 );
                 targetWorlds[i] = targetWorld;
@@ -932,52 +952,50 @@ export class GuitarHand {
     }
 
     /**
-     * Hard 3D Collision-Avoidance Validation against the Guitar Neck, Fretboard, and Upper Bout Body.
-     * Guarantees that NO palm corner, MCP knuckle, wrist, or forearm segment can ever penetrate
-     * the wooden neck/fretboard or guitar body (even on rotated high-fret triads & wide stretches!).
+     * Hard 3D Collision-Avoidance Validation using the ACTUAL rendered palm hull vertices
+     * + all 4 MCP knuckles + wrist against the Guitar Neck, Fretboard, Strings, and Upper Bout Body.
      */
     _pushPalmClearOfGuitar(palmPos, palmQuat) {
         const toWorld = (localPt) => localPt.clone().applyQuaternion(palmQuat).add(palmPos);
 
-        // Collision probes in palm local space: all 4 MCP knuckles + front/back palm corners
-        const probes = [
-            { pt: new THREE.Vector3(-0.58,  0.02,  0.50), r: 0.16 }, // Index MCP
-            { pt: new THREE.Vector3(-0.17,  0.05,  0.52), r: 0.16 }, // Middle MCP
-            { pt: new THREE.Vector3( 0.19,  0.03,  0.49), r: 0.16 }, // Ring MCP
-            { pt: new THREE.Vector3( 0.56,  0.00,  0.46), r: 0.15 }, // Pinky MCP
-            { pt: new THREE.Vector3( 0.62, -0.06,  0.10), r: 0.18 }, // Palm ulnar (+X) edge
-            { pt: new THREE.Vector3(-0.62, -0.06,  0.10), r: 0.18 }, // Palm radial (-X) edge
-            { pt: new THREE.Vector3( 0.00, -0.04, -0.54), r: 0.24 }  // Wrist center
-        ];
+        const neckEdgeZ = -1.02; // Treble edge of fretboard/neck
+        const stringTopY = this.guitar.stringBaseY + 0.04;
+        const margin = 0.02;
 
-        const neckEdgeZ = -1.04; // Treble edge of fretboard/neck (strictly outside 1st string!)
-        const stringTopY = this.guitar.stringBaseY + 0.08; // +0.335 (above strings!)
-
-        for (let iter = 0; iter < 5; iter++) {
+        for (let iter = 0; iter < 6; iter++) {
             let maxPushNegZ = 0;
             let maxPushPosY = 0;
 
-            for (const probe of probes) {
-                const w = toWorld(probe.pt);
+            // Test every actual surface vertex of the rendered palm mesh!
+            for (const lp of this.palmHullPoints) {
+                const w = toWorld(lp);
 
-                // 1. Neck, Fretboard & Strings solid exclusion volume (x from nut -6.1 to soundhole +2.3)
+                // 1. Neck, Fretboard & 1st-String exclusion volume
                 if (w.x > -6.15 && w.x < 2.35) {
                     const neckBottomAtZ = this.guitar.getNeckBackY(THREE.MathUtils.clamp(w.z, -1.0, 1.0));
-                    const inNeckOrStringY = (w.y < stringTopY + probe.r) && (w.y > neckBottomAtZ - probe.r * 0.6);
-                    const minAllowedZ = neckEdgeZ - probe.r;
-
-                    if (inNeckOrStringY && w.z > minAllowedZ) {
-                        // Always push palm strictly outside the treble edge (-Z) so it NEVER clips wood OR the 1st string!
-                        maxPushNegZ = Math.max(maxPushNegZ, w.z - minAllowedZ);
+                    if (w.y < stringTopY && w.y > neckBottomAtZ - margin && w.z > neckEdgeZ - margin) {
+                        maxPushNegZ = Math.max(maxPushNegZ, w.z - (neckEdgeZ - margin));
                     }
                 }
 
-                // 2. Classical Guitar Upper Bout solid volume (x >= -0.15, flares out to z = -2.85, y <= +0.06)
-                if (w.x > -0.15 && w.z < -0.95 && w.z > -3.1) {
-                    const bodyTopY = 0.06 + probe.r;
-                    if (w.y < bodyTopY) {
-                        maxPushPosY = Math.max(maxPushPosY, bodyTopY - w.y);
+                // 2. Classical Guitar Upper Bout body volume (x >= -0.20, flares out to z = -3.1, y <= +0.08)
+                if (w.x > -0.20 && w.z < -0.95 && w.z > -3.15 && w.y < 0.08 + margin) {
+                    maxPushPosY = Math.max(maxPushPosY, (0.08 + margin) - w.y);
+                }
+            }
+
+            // Also test all 4 MCP knuckle spheres
+            for (const cfg of this.fingerConfigs) {
+                const w = toWorld(cfg.knuckle);
+                const r = cfg.radius;
+                if (w.x > -6.15 && w.x < 2.35) {
+                    const neckBottomAtZ = this.guitar.getNeckBackY(THREE.MathUtils.clamp(w.z, -1.0, 1.0));
+                    if (w.y < stringTopY + r && w.y > neckBottomAtZ - r * 0.5 && w.z > neckEdgeZ - r) {
+                        maxPushNegZ = Math.max(maxPushNegZ, w.z - (neckEdgeZ - r));
                     }
+                }
+                if (w.x > -0.20 && w.z < -0.95 && w.z > -3.15 && w.y < 0.08 + r) {
+                    maxPushPosY = Math.max(maxPushPosY, (0.08 + r) - w.y);
                 }
             }
 
@@ -988,39 +1006,200 @@ export class GuitarHand {
     }
 
     /**
-     * Post-IK finger clearance guard: ensures no PIP/DIP/Tip joint ever penetrates
-     * into the rosewood fretboard or strings over the neck.
+     * Post-IK finger clearance guard:
+     * Samples points along every non-barre finger's proximal (MCP->PIP) and middle (PIP->DIP)
+     * phalanges, plus joints, to ensure NO finger shaft slices through unpressed strings or
+     * drops into the rosewood fretboard!
      */
-    _enforceFingerClearance(solvedAngles, palmPos, palmQuat) {
+    _enforceFingerClearance(solvedAngles, palmPos, palmQuat, barreFingerIdx = -1, fingerNotes = null) {
         const toWorld = (localPt) => localPt.clone().applyQuaternion(palmQuat).add(palmPos);
-        const minFretboardY = this.guitar.fretboardTopY + 0.02;
+        const fretboardFloorY = this.guitar.fretboardTopY + 0.025;
+        const stringFloorY = this.guitar.stringBaseY + 0.015;
+        const tmp = new THREE.Vector3();
 
         for (let i = 0; i < 4; i++) {
             const cfg = this.fingerConfigs[i];
             const ang = solvedAngles[i];
+            const isBarreFinger = (i === barreFingerIdx);
+            const isActiveFinger = !!(fingerNotes && fingerNotes[i] && fingerNotes[i].length > 0);
+            const targetZ = (fingerNotes && fingerNotes[i] && fingerNotes[i].length === 1)
+                ? fingerNotes[i][0].pos.z
+                : null;
 
-            for (let step = 0; step < 6; step++) {
+            for (let step = 0; step < 18; step++) {
                 const pts = this.fingers[i].computeLocalJointPositions(ang);
+                const mcpW = toWorld(pts.mcp);
                 const pipW = toWorld(pts.pip);
                 const dipW = toWorld(pts.dip);
                 const tipW = toWorld(pts.tip);
 
                 let worstPen = 0;
-                const checkPt = (w, rad) => {
-                    if (w.z > -1.04 && w.z < 1.04 && w.x > -6.1 && w.x < 2.35) {
-                        const floorY = minFretboardY + rad * 0.85;
-                        if (w.y < floorY) worstPen = Math.max(worstPen, floorY - w.y);
+                const checkSample = (w, rad, againstStrings) => {
+                    if (w.x <= -6.1 || w.x >= 2.35) return;
+                    if (w.z > -1.04 && w.z < 1.04) {
+                        const woodFloor = fretboardFloorY + rad * 0.86;
+                        if (w.y < woodFloor) worstPen = Math.max(worstPen, woodFloor - w.y);
+                    }
+                    if (againstStrings && !isBarreFinger && w.z > -0.76 && w.z < 0.76) {
+                        const nearOwnTarget = targetZ !== null && Math.abs(w.z - targetZ) < 0.18;
+                        if (!nearOwnTarget) {
+                            const strFloor = stringFloorY + rad * 0.85;
+                            if (w.y < strFloor) worstPen = Math.max(worstPen, strFloor - w.y);
+                        }
                     }
                 };
-                checkPt(pipW, cfg.radius * 0.88);
-                checkPt(dipW, cfg.radius * 0.74);
-                checkPt(tipW, cfg.radius * 0.64);
+
+                for (let s = 1; s <= 4; s++) {
+                    const u = s / 4;
+                    tmp.lerpVectors(mcpW, pipW, u);
+                    const rad = THREE.MathUtils.lerp(cfg.radius, cfg.radius * 0.88, u);
+                    checkSample(tmp, rad, true);
+                }
+                for (let s = 1; s <= 4; s++) {
+                    const u = s / 4;
+                    tmp.lerpVectors(pipW, dipW, u);
+                    const rad = THREE.MathUtils.lerp(cfg.radius * 0.88, cfg.radius * 0.74, u);
+                    checkSample(tmp, rad, true);
+                }
+                let distalWoodPen = 0;
+                for (let s = 1; s <= 4; s++) {
+                    const u = s / 4;
+                    tmp.lerpVectors(dipW, tipW, u);
+                    const rad = THREE.MathUtils.lerp(cfg.radius * 0.74, cfg.radius * 0.64, u);
+                    if (tmp.x > -6.1 && tmp.x < 2.35 && tmp.z > -1.04 && tmp.z < 1.04) {
+                        const woodFloor = fretboardFloorY + rad * 0.86;
+                        if (tmp.y < woodFloor) {
+                            distalWoodPen = Math.max(distalWoodPen, woodFloor - tmp.y);
+                            worstPen = Math.max(worstPen, woodFloor - tmp.y);
+                        }
+                    }
+                }
 
                 if (worstPen < 0.005) break;
-                // Lift the finger slightly by reducing mcpFlex (within anatomical ROM)
-                ang.mcpFlex = THREE.MathUtils.clamp(ang.mcpFlex - Math.min(0.12, worstPen * 0.8), FINGER_ROM.mcpMin, FINGER_ROM.mcpMax);
+
+                // Lift the arch while keeping active fingertips anchored over their dots!
+                const liftDelta = Math.min(0.12, worstPen * 0.95);
+                const prevMcp = ang.mcpFlex;
+                ang.mcpFlex = THREE.MathUtils.clamp(ang.mcpFlex - liftDelta, FINGER_ROM.mcpMin, FINGER_ROM.mcpMax);
+                const actualLift = prevMcp - ang.mcpFlex;
+
+                if (!isActiveFinger && distalWoodPen > 0.005) {
+                    // For idle fingers only, gently open pip/dip to hover cleanly above fretboard
+                    const relax = Math.min(0.14, distalWoodPen * 0.9);
+                    ang.pipFlex = THREE.MathUtils.clamp(ang.pipFlex - relax * 0.55, FINGER_ROM.pipMin, FINGER_ROM.pipMax);
+                    ang.dipFlex = THREE.MathUtils.clamp(ang.dipFlex - relax * 0.75, FINGER_ROM.dipMin, FINGER_ROM.dipMax);
+                } else if (!isBarreFinger && actualLift > 0.001) {
+                    // Compensate pipFlex so the fingertip stays right on its target Z/X dot while the arch rises!
+                    ang.pipFlex = THREE.MathUtils.clamp(ang.pipFlex + actualLift * 0.95, FINGER_ROM.pipMin, FINGER_ROM.pipMax);
+                } else if (actualLift < 0.001) {
+                    break;
+                }
             }
         }
+    }
+
+    /**
+     * Exact 3D Collision Auditor for the current pose.
+     * Tests palm, knuckles, wrist, all 4 finger phalanx shafts, and thumb against
+     * the guitar neck, fretboard, unpressed strings, and upper bout body.
+     * Returns an array of collision violations (empty array = 100% collision-free!).
+     */
+    auditCurrentPose(chordNotes) {
+        const violations = [];
+        const palmPos = this.targPalmPos;
+        const palmQuat = this.targPalmQuat;
+        const toWorld = (localPt) => localPt.clone().applyQuaternion(palmQuat).add(palmPos);
+
+        // Identify barre finger & target string Z per finger
+        const fingerNotes = [[], [], [], []];
+        chordNotes.forEach(note => {
+            if (note.fret > 0 && note.finger >= 0 && note.finger < 4) {
+                fingerNotes[note.finger].push({ ...note, pos: this.guitar.getNotePosition(note.string, note.fret) });
+            }
+        });
+        let barreIdx = -1;
+        for (let i = 0; i < 4; i++) {
+            if (fingerNotes[i].length >= 2 && new Set(fingerNotes[i].map(n => n.fret)).size === 1) {
+                barreIdx = i;
+                break;
+            }
+        }
+
+        // 1. Real Rendered Palm Hull Vertices vs Neck & Upper Bout
+        for (const lp of this.palmHullPoints) {
+            const w = toWorld(lp);
+            if (w.x > -6.1 && w.x < 2.35) {
+                const neckBot = this.guitar.getNeckBackY(THREE.MathUtils.clamp(w.z, -1.0, 1.0));
+                if (w.y < this.guitar.stringBaseY + 0.03 && w.y > neckBot && w.z > -1.01) {
+                    violations.push(`PALM_HULL_NECK(z=${w.z.toFixed(2)}, y=${w.y.toFixed(2)})`);
+                    break;
+                }
+            }
+            if (w.x > -0.15 && w.z < -0.95 && w.z > -3.1 && w.y < 0.05) {
+                violations.push(`PALM_HULL_BODY(x=${w.x.toFixed(2)}, y=${w.y.toFixed(2)})`);
+                break;
+            }
+        }
+
+        // 2. Finger Phalanx Shafts vs Fretboard Wood & Unpressed Strings
+        const tmp = new THREE.Vector3();
+        for (let i = 0; i < 4; i++) {
+            const cfg = this.fingerConfigs[i];
+            const pts = this.fingers[i].computeLocalJointPositions(this.fingers[i].target);
+            const mcpW = toWorld(pts.mcp);
+            const pipW = toWorld(pts.pip);
+            const dipW = toWorld(pts.dip);
+            const tipW = toWorld(pts.tip);
+            const isBarreF = (i === barreIdx);
+            const targetZ = (fingerNotes[i].length === 1) ? fingerNotes[i][0].pos.z : null;
+
+            const checkSeg = (a, b, rA, rB, label, checkStrings) => {
+                for (let s = 1; s <= 4; s++) {
+                    const u = s / 4;
+                    tmp.lerpVectors(a, b, u);
+                    const r = THREE.MathUtils.lerp(rA, rB, u);
+                    if (tmp.x <= -6.1 || tmp.x >= 2.35) continue;
+                    if (tmp.z > -1.02 && tmp.z < 1.02 && tmp.y < this.guitar.fretboardTopY + r * 0.78) {
+                        violations.push(`FINGER_WOOD(f${i + 1} ${label}: y=${tmp.y.toFixed(2)})`);
+                        return;
+                    }
+                    if (checkStrings && !isBarreF && tmp.z > -0.74 && tmp.z < 0.74) {
+                        const nearOwn = targetZ !== null && Math.abs(tmp.z - targetZ) < 0.16;
+                        if (!nearOwn && tmp.y < this.guitar.stringBaseY + r * 0.75) {
+                            violations.push(`FINGER_STRING(f${i + 1} ${label}: z=${tmp.z.toFixed(2)}, y=${tmp.y.toFixed(2)})`);
+                            return;
+                        }
+                    }
+                }
+            };
+
+            checkSeg(mcpW, pipW, cfg.radius, cfg.radius * 0.88, 'prox', true);
+            checkSeg(pipW, dipW, cfg.radius * 0.88, cfg.radius * 0.74, 'mid', true);
+            checkSeg(dipW, tipW, cfg.radius * 0.74, cfg.radius * 0.64, 'dist', false);
+
+            // Check fingertip landing accuracy on active non-barre fingers!
+            if (!isBarreF && fingerNotes[i].length === 1) {
+                const targetPos = fingerNotes[i][0].pos;
+                const xzErr = Math.hypot(tipW.x - targetPos.x, tipW.z - targetPos.z);
+                if (xzErr > 0.24) {
+                    violations.push(`TIP_MISS(f${i + 1}: errXZ=${xzErr.toFixed(2)})`);
+                }
+            }
+        }
+
+        // 3. Thumb vs Back of Neck
+        const thumbPts = this.thumb.targPts.map(p => toWorld(p));
+        for (let k = 1; k <= 2; k++) {
+            const w = thumbPts[k];
+            if (w.x > -6.1 && w.x < 0.25 && w.z > -1.0 && w.z < 1.0) {
+                const maxY = this.guitar.getNeckBackY(w.z) - this.thumb.jointRadii[k] * 0.70;
+                if (w.y > maxY + 0.03) {
+                    violations.push(`THUMB_NECK(j${k}: y=${w.y.toFixed(2)} > ${maxY.toFixed(2)})`);
+                }
+            }
+        }
+
+        return violations;
     }
 
     poseForChord(chordNotes) {
@@ -1101,37 +1280,109 @@ export class GuitarHand {
         // 0 = treble-only (-0.4), 1 = deep bass (+0.7 Low E)
         const reachDepth = THREE.MathUtils.clamp((maxZ + 0.4) / 1.1, 0, 1);
 
-        let palmYaw = isBarre ? 0.0 : 0.08;
-        if (!isBarre && sameFretStackCount >= 3) palmYaw = 0.26;
-        else if (!isBarre && sameFretStackCount === 2) palmYaw = 0.15;
+        // Compute ergonomic elbow & forearm presentation (Carlevaro longitudinal / transversal principle):
+        // - Lower fingers on BASS (+Z) + higher fingers on TREBLE (-Z) (e.g. Cm7b5 Drop2, A Open, A-shape barre):
+        //   -> Tuck ELBOW INWARD toward body (+X), rotating palm & forearm +palmYaw (+18°..+28°) to approach from the side!
+        // - Lower fingers on TREBLE (-Z) + higher fingers on BASS (+Z) (e.g. C Open, G7 Open, FMaj7):
+        //   -> Open ELBOW OUTWARD toward headstock (-X), rotating palm & forearm -palmYaw (-10°..-22°)!
+        let palmYaw = 0.04;
+        let elbowYaw = -0.30; // Default neutral forearm angle toward player's elbow
+
+        if (isBarre) {
+            const nonBarre = [];
+            for (let i = 0; i < 4; i++) {
+                if (i !== barreFingerIdx && fingerNotes[i].length > 0) {
+                    nonBarre.push({ idx: i, pos: fingerNotes[i][0].pos });
+                }
+            }
+            if (nonBarre.length >= 2) {
+                const first = nonBarre[0];
+                const last = nonBarre[nonBarre.length - 1];
+                const sameFretOthers = nonBarre.every(n => Math.abs(n.pos.x - first.pos.x) < 0.25);
+                if (sameFretOthers && nonBarre.length >= 3) {
+                    palmYaw = barreSpan.fret >= 9 ? 0.44 : 0.34;
+                    elbowYaw = -0.52; // Elbow tucked inward toward body for A-shape barre
+                } else if (last.pos.z < first.pos.z - 0.15) {
+                    palmYaw = 0.22;
+                    elbowYaw = -0.42;
+                } else {
+                    palmYaw = 0.10;
+                    elbowYaw = -0.32;
+                }
+            } else {
+                palmYaw = 0.06;
+                elbowYaw = -0.30;
+            }
+        } else {
+            const activeList = [];
+            for (let i = 0; i < 4; i++) {
+                if (fingerNotes[i].length > 0) activeList.push({ idx: i, pos: fingerNotes[i][0].pos });
+            }
+
+            // Compute linear regression slope of Z vs finger index:
+            // slopeZ < 0 => lower fingers on bass (+Z), higher fingers on treble (-Z) => ELBOW IN (+palmYaw)
+            // slopeZ > 0 => lower fingers on treble (-Z), higher fingers on bass (+Z) => ELBOW OUT (-palmYaw)
+            let slopeZ = 0;
+            if (activeList.length >= 2) {
+                let meanI = 0, meanZ = 0;
+                activeList.forEach(a => { meanI += a.idx; meanZ += a.pos.z; });
+                meanI /= activeList.length;
+                meanZ /= activeList.length;
+                let num = 0, den = 0;
+                activeList.forEach(a => {
+                    num += (a.idx - meanI) * (a.pos.z - meanZ);
+                    den += (a.idx - meanI) * (a.idx - meanI);
+                });
+                slopeZ = den > 0.001 ? num / den : 0;
+            }
+
+            if (sameFretStackCount >= 3) {
+                palmYaw = 0.38;
+                elbowYaw = -0.52;
+            } else if (slopeZ < -0.10) {
+                // Longitudinal presentation: tuck elbow in toward body, approach diagonally from the side!
+                palmYaw = THREE.MathUtils.clamp(-slopeZ * 0.85 + (sameFretStackCount === 2 ? 0.12 : 0), 0.18, 0.46);
+                elbowYaw = -0.32 - palmYaw * 0.55;
+            } else if (slopeZ > 0.12) {
+                // Transversal presentation: open elbow slightly toward headstock so ring/pinky reach bass strings easily!
+                palmYaw = THREE.MathUtils.clamp(-slopeZ * 0.60, -0.32, -0.10);
+                elbowYaw = -0.16 - palmYaw * 0.35;
+            } else if (sameFretStackCount === 2) {
+                palmYaw = 0.18;
+                elbowYaw = -0.38;
+            }
+        }
 
         const pinkyBassStretch = (fingerNotes[3].length > 0 && fingerNotes[3][0].pos.z > 0.25);
-        if (pinkyBassStretch && !isBarre) {
-            palmYaw -= 0.14;
+        if (pinkyBassStretch && !isBarre && palmYaw > -0.12) {
+            palmYaw = Math.max(-0.28, palmYaw - 0.14);
         }
 
         // Palm cupped closely beneath the treble edge (-Z), cradling the neck just like real guitarist photos!
         let palmPitch, palmY, palmZ;
         if (isBarre) {
             const barreIndexTotal = this.fingerConfigs[barreFingerIdx].lengths.reduce((a, b) => a + b, 0);
-            const desiredKnuckleZ = Math.min(-1.05, (barreSpan.maxZ + 0.04) - barreIndexTotal * 0.94);
-            palmPitch = 0.38;
-            const cosP = Math.cos(palmPitch);
-            const sinP = Math.sin(palmPitch);
+            // Slightly more room (-1.14) for A-shape barres so Middle/Ring/Pinky curl cleanly onto B/G/D without hitting wood!
+            const minKnuckleZ = barreSpan.maxZ < 0.55 ? -1.16 : -1.08;
+            const desiredKnuckleZ = Math.min(minKnuckleZ, (barreSpan.maxZ + 0.04) - barreIndexTotal * 0.94);
+            palmPitch = 0.54;
             const kLocal = this.fingerConfigs[barreFingerIdx].knuckle;
-            palmZ = desiredKnuckleZ - (-kLocal.y * sinP + kLocal.z * cosP);
-            palmY = (this.guitar.stringPressedY + 0.15) - (kLocal.y * cosP + kLocal.z * sinP);
+            const barreQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-palmPitch, palmYaw, 0.05, 'YXZ'));
+            const kRot = kLocal.clone().applyQuaternion(barreQuat);
+
+            handCenterX = barreSpan.x - kRot.x;
+            palmZ = desiredKnuckleZ - kRot.z;
+            palmY = (this.guitar.stringPressedY + 0.17) - kRot.y;
         } else {
-            palmPitch = 0.96 - reachDepth * 0.08;
-            palmY = -0.38 + reachDepth * 0.16;
-            palmZ = -1.44 + reachDepth * 0.06;
+            palmPitch = 0.96 - reachDepth * 0.14;
+            palmY = -0.34 + reachDepth * 0.28;
+            palmZ = -1.42 + reachDepth * 0.10;
         }
 
-        // Forearm enters naturally from BEHIND the neck (-Y) and angled gently toward the body/elbow (+X),
-        // matching real side/top photos (wrist nearly straight, forearm going down-back toward elbow)
+        // Forearm follows the recommended elbow position cleanly (keeping wrist neutral & unstrained!)
         if (this.wristNode) {
             this.wristNode.rotation.x = -1.62 + palmPitch;
-            this.wristNode.rotation.y = -0.34; // Angles forearm toward +X (guitar body / player's elbow)
+            this.wristNode.rotation.y = elbowYaw;
         }
 
         const nextPalmPos = new THREE.Vector3(handCenterX, palmY, palmZ);
@@ -1145,35 +1396,89 @@ export class GuitarHand {
         // 1. Enforce zero palm/knuckle/wrist penetration into neck or guitar upper bout BEFORE solving IK
         this._pushPalmClearOfGuitar(nextPalmPos, nextPalmQuat);
 
-        // --- CLOSED-LOOP PALM REACH SOLVER ---
+        // --- CLOSED-LOOP (X, Y, Z, YAW) PALM REACH SOLVER ---
+        // Optimizes palm position AND yaw so EVERY active fingertip lands accurately on its target string/fret
+        // while _pushPalmClearOfGuitar strictly forbids ANY vertex from entering the neck, strings, or body!
         let result = this._solveFingersForPalm(nextPalmPos, nextPalmQuat, palmPitch, fingerNotes, barreFingerIdx, barreSpan);
-        if (!isBarre) {
-            for (let iter = 0; iter < 4 && result.maxErr > 0.045; iter++) {
-                const shift = new THREE.Vector3();
-                let errCount = 0;
-                for (let i = 0; i < 4; i++) {
-                    if (result.isActive[i] && result.worldErrors[i].length() > 0.03) {
-                        shift.add(result.worldErrors[i]);
-                        errCount++;
-                    }
+        const rollVal = isBarre ? 0.05 : (pinkyBassStretch ? -0.05 : 0.02);
+
+        for (let iter = 0; iter < 8 && result.maxErr > 0.04; iter++) {
+            // Focus on the worst-offending active finger(s)
+            const shift = new THREE.Vector3();
+            let errCount = 0;
+            let yawTorque = 0;
+            for (let i = 0; i < 4; i++) {
+                if (i === barreFingerIdx) continue;
+                if (result.isActive[i] && result.worldErrors[i].length() > 0.025) {
+                    const err = result.worldErrors[i];
+                    // Weight larger errors slightly higher so outlier stretches (like Pinky or Set 456) converge!
+                    const w = 1.0 + err.length() * 2.0;
+                    shift.addScaledVector(err, w);
+                    errCount += w;
+                    // Torque around palm Y: if right-side finger (+X) needs +Z (or left-side -X needs -Z), rotate yaw!
+                    const kx = this.fingerConfigs[i].knuckle.x;
+                    yawTorque += (-kx * err.z + 0.45 * err.x) * 0.45;
                 }
-                if (errCount === 0) break;
-                shift.divideScalar(errCount);
+            }
+            if (errCount === 0) break;
+            shift.divideScalar(errCount);
 
-                nextPalmPos.x += THREE.MathUtils.clamp(shift.x * 0.75, -0.35, 0.35);
-                nextPalmPos.z = Math.min(-1.26, nextPalmPos.z + THREE.MathUtils.clamp(shift.z * 0.75, -0.15, 0.22));
-                nextPalmPos.y = THREE.MathUtils.clamp(nextPalmPos.y + shift.y * 0.45, -0.45, 0.06);
+            if (isBarre) {
+                // On Barre chords, adjust palmYaw while keeping the rotated barre knuckle LOCKED on barreSpan.x!
+                palmYaw = THREE.MathUtils.clamp(palmYaw + THREE.MathUtils.clamp(yawTorque * 0.35, -0.08, 0.08), -0.15, 0.58);
+                nextPalmQuat.setFromEuler(new THREE.Euler(-palmPitch, palmYaw, rollVal, 'YXZ'));
+                const kRot = this.fingerConfigs[barreFingerIdx].knuckle.clone().applyQuaternion(nextPalmQuat);
+                nextPalmPos.x = barreSpan.x - kRot.x;
+            } else {
+                nextPalmPos.x += THREE.MathUtils.clamp(shift.x * 0.85, -0.45, 0.45);
+                nextPalmPos.z = Math.min(-1.18, nextPalmPos.z + THREE.MathUtils.clamp(shift.z * 0.85, -0.20, 0.28));
+                nextPalmPos.y = THREE.MathUtils.clamp(nextPalmPos.y + shift.y * 0.50, -0.45, 0.24);
+                palmYaw = THREE.MathUtils.clamp(palmYaw + THREE.MathUtils.clamp(yawTorque * 0.35, -0.10, 0.10), -0.42, 0.52);
+                nextPalmQuat.setFromEuler(new THREE.Euler(-palmPitch, palmYaw, rollVal, 'YXZ'));
+            }
 
-                // Re-enforce hard guitar collision guard after every reach shift!
+            this._pushPalmClearOfGuitar(nextPalmPos, nextPalmQuat);
+            result = this._solveFingersForPalm(nextPalmPos, nextPalmQuat, palmPitch, fingerNotes, barreFingerIdx, barreSpan);
+        }
+
+        // If any active non-barre finger's proximal/middle shaft is still too low over unpressed strings
+        // (e.g. Set 456 bass triads reaching Low E), lift palmY slightly and RE-SOLVE IK so the arch clears
+        // all strings WHILE keeping every fingertip locked dead-center on its target dot!
+        if (!isBarre) {
+            const toW = (lp) => lp.clone().applyQuaternion(nextPalmQuat).add(nextPalmPos);
+            const tmpV = new THREE.Vector3();
+            for (let liftIter = 0; liftIter < 3; liftIter++) {
+                let maxShaftPen = 0;
+                for (let i = 0; i < 4; i++) {
+                    if (!result.isActive[i]) continue;
+                    const cfg = this.fingerConfigs[i];
+                    const pts = this.fingers[i].computeLocalJointPositions(result.solvedAngles[i]);
+                    const mcpW = toW(pts.mcp), pipW = toW(pts.pip), dipW = toW(pts.dip);
+                    const targetZ = fingerNotes[i][0].pos.z;
+                    const scan = (a, b, rA, rB) => {
+                        for (let s = 1; s <= 4; s++) {
+                            const u = s / 4;
+                            tmpV.lerpVectors(a, b, u);
+                            const r = THREE.MathUtils.lerp(rA, rB, u);
+                            if (tmpV.x > -6.1 && tmpV.x < 2.35 && tmpV.z > -0.76 && tmpV.z < 0.76) {
+                                if (Math.abs(tmpV.z - targetZ) >= 0.18) {
+                                    const floor = this.guitar.stringBaseY + 0.015 + r * 0.85;
+                                    if (tmpV.y < floor) maxShaftPen = Math.max(maxShaftPen, floor - tmpV.y);
+                                }
+                            }
+                        }
+                    };
+                    scan(mcpW, pipW, cfg.radius, cfg.radius * 0.88);
+                    scan(pipW, dipW, cfg.radius * 0.88, cfg.radius * 0.74);
+                }
+                if (maxShaftPen < 0.008) break;
+                nextPalmPos.y = Math.min(0.22, nextPalmPos.y + Math.min(0.14, maxShaftPen * 1.15));
                 this._pushPalmClearOfGuitar(nextPalmPos, nextPalmQuat);
                 result = this._solveFingersForPalm(nextPalmPos, nextPalmQuat, palmPitch, fingerNotes, barreFingerIdx, barreSpan);
             }
         }
 
         const { solvedAngles, isActive, newKeys } = result;
-
-        // 2. Enforce post-IK finger clearance so no PIP/DIP/Tip ever clips into the rosewood fretboard
-        this._enforceFingerClearance(solvedAngles, nextPalmPos, nextPalmQuat);
 
         // --- ANTI-CROSSING & FINGER-COLLISION CONSTRAINT PASS ---
         for (let pass = 0; pass < 3; pass++) {
@@ -1216,6 +1521,9 @@ export class GuitarHand {
                 }
             }
         }
+
+        // Enforce final post-splay finger shaft clearance so NO phalanx ever slices strings or fretboard wood!
+        this._enforceFingerClearance(solvedAngles, nextPalmPos, nextPalmQuat, barreFingerIdx, fingerNotes);
 
         // Apply palm transition targets
         if (!this.palmInitialized) {

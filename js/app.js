@@ -21,6 +21,14 @@ const TranslationManager = {
     dict: {
         en: {
             title: 'Chord Simulator',
+            brand: 'Simulator',
+            tab_chords: 'Chords',
+            tab_demos: 'Demos',
+            lbl_root: 'Root',
+            lbl_quality: 'Quality',
+            lbl_voicing: 'Position',
+            demo_pachelbel_meta: '8 chords · Looped arpeggio',
+            demo_porseguir_meta: '49 measures · Polyphonic guitar',
             beginner: 'Beginner',
             advanced: 'Advanced',
             strum: 'Strum',
@@ -59,6 +67,14 @@ const TranslationManager = {
         },
         es: {
             title: 'Simulador de Acordes',
+            brand: 'Simulador',
+            tab_chords: 'Acordes',
+            tab_demos: 'Demos',
+            lbl_root: 'Tónica',
+            lbl_quality: 'Calidad',
+            lbl_voicing: 'Posición',
+            demo_pachelbel_meta: '8 acordes · Arpegio en bucle',
+            demo_porseguir_meta: '49 compases · Guitarra polifónica',
             beginner: 'Principiante',
             advanced: 'Avanzado',
             strum: 'Rasguear',
@@ -82,7 +98,7 @@ const TranslationManager = {
             f_ring: 'Anular',
             f_pinky: 'Meñique',
             f_thumb: 'Pulgar',
-            drag_hint: 'Arrastra para rotar · Rueda para zoom',
+            drag_hint: 'Arrastrá para rotar · Rueda para zoom',
             All: 'Todos',
             Barre: 'Cejilla', Open: 'Abierto', Major: 'Mayor', Minor: 'Menor',
             'E-Shape': 'Forma-Mi', 'A-Shape': 'Forma-La', 'Em-Shape': 'Forma-Mim', 'Am-Shape': 'Forma-Lam',
@@ -204,10 +220,11 @@ const GuitarApp = {
     cameraAnim: null,
 
     init() {
-        // Warm ebony studio ground harmonizing with Spanish cedar & rosewood
+        // Scene — dynamically matches hub light/dark paper/ebony palette
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0x12100e);
-        this.scene.fog = new THREE.Fog(0x12100e, 18, 42);
+        this._themeMQ = window.matchMedia('(prefers-color-scheme: dark)');
+        this.applyThemeBackground(this._themeMQ.matches);
+        this._themeMQ.addEventListener('change', (e) => this.applyThemeBackground(e.matches));
 
         this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 100);
 
@@ -252,6 +269,12 @@ const GuitarApp = {
 
         window.addEventListener('resize', () => this.onResize());
         this.animate();
+    },
+
+    applyThemeBackground(isDark) {
+        const bgHex = isDark ? 0x12110f : 0xf7f3eb;
+        this.scene.background = new THREE.Color(bgHex);
+        this.scene.fog = new THREE.Fog(bgHex, 20, 46);
     },
 
     _addLights() {
@@ -709,7 +732,7 @@ const uiManager = {
         { key: 'G Open', degree: 'IV' },
         { key: 'A Open', degree: 'V' },
     ],
-    selectedDemo: 'pachelbel', // 'pachelbel' | 'por-seguir'
+    selectedDemo: 'por-seguir', // 'por-seguir' | 'pachelbel'
     demoSpeed: 1.0,
     demoSpeeds: [1.0, 0.75, 0.5],
     porSeguirData: null,
@@ -733,16 +756,44 @@ const uiManager = {
         this.stopDemo();
         this.selectedDemo = demoId;
         this.demoIndex = 0;
-        const sel = document.getElementById('demo-select');
-        if (sel && sel.value !== demoId) sel.value = demoId;
+        document.querySelectorAll('.demo-track-card').forEach(card => {
+            card.classList.toggle('active', card.dataset.demo === demoId);
+        });
+        const nowTitle = document.getElementById('demo-now-title');
+        if (nowTitle) {
+            nowTitle.textContent = demoId === 'por-seguir' ? 'Por Seguir' : 'Canon de Pachelbel';
+        }
         this._updateDemoUI();
+    },
+
+    switchSidebarTab(tab) {
+        const isDemos = tab === 'demos';
+        const tabChords = document.getElementById('tab-chords');
+        const tabDemos = document.getElementById('tab-demos');
+        const panelChords = document.getElementById('panel-chords');
+        const panelDemos = document.getElementById('panel-demos');
+        if (tabChords) {
+            tabChords.classList.toggle('active', !isDemos);
+            tabChords.setAttribute('aria-selected', String(!isDemos));
+        }
+        if (tabDemos) {
+            tabDemos.classList.toggle('active', isDemos);
+            tabDemos.setAttribute('aria-selected', String(isDemos));
+        }
+        if (panelChords) panelChords.classList.toggle('active', !isDemos);
+        if (panelDemos) panelDemos.classList.toggle('active', isDemos);
+    },
+
+    setDemoSpeed(speed) {
+        this.demoSpeed = speed;
+        document.querySelectorAll('.speed-btn').forEach(btn => {
+            btn.classList.toggle('active', Number(btn.dataset.speed) === speed);
+        });
     },
 
     cycleDemoSpeed() {
         const idx = this.demoSpeeds.indexOf(this.demoSpeed);
-        this.demoSpeed = this.demoSpeeds[(idx + 1) % this.demoSpeeds.length];
-        const btn = document.getElementById('demo-speed-btn');
-        if (btn) btn.textContent = `${this.demoSpeed}×`;
+        this.setDemoSpeed(this.demoSpeeds[(idx + 1) % this.demoSpeeds.length]);
     },
 
     async _ensurePorSeguirLoaded() {
@@ -848,6 +899,8 @@ const uiManager = {
     _updateDemoUI() {
         const bar = document.getElementById('demo-bar');
         const label = document.getElementById('demo-status-label');
+        const liveDot = document.getElementById('demo-live-dot');
+        const progressFill = document.getElementById('demo-progress-fill');
         const playBtn = document.getElementById('demo-play-btn');
         const pauseBtn = document.getElementById('demo-pause-btn');
         const stopBtn = document.getElementById('demo-stop-btn');
@@ -855,6 +908,7 @@ const uiManager = {
         const isPaused = this.demoState === 'paused';
 
         if (bar) bar.classList.toggle('is-playing', isPlaying);
+        if (liveDot) liveDot.classList.toggle('is-active', isPlaying);
         if (playBtn) {
             playBtn.classList.toggle('active', isPlaying);
             playBtn.disabled = isPlaying;
@@ -866,19 +920,25 @@ const uiManager = {
         if (stopBtn) {
             stopBtn.disabled = this.demoState === 'stopped';
         }
+        let pct = 0;
         if (label) {
             if (this.demoState === 'stopped') {
-                label.textContent = '';
+                label.textContent = TranslationManager.lang === 'es' ? 'Listo' : 'Ready';
             } else if (this.selectedDemo === 'por-seguir' && this.porSeguirData) {
                 const ev = this.porSeguirData.events[this.demoIndex];
                 const prefix = isPaused ? (TranslationManager.lang === 'es' ? 'Pausa · ' : 'Paused · ') : '';
-                const mLbl = TranslationManager.lang === 'es' ? 'c.' : 'm.';
+                const mLbl = TranslationManager.lang === 'es' ? 'Compás ' : 'Measure ';
                 label.textContent = `${prefix}${mLbl}${ev.m}/${this.porSeguirData.measures}`;
+                pct = ((this.demoIndex + 1) / this.porSeguirData.events.length) * 100;
             } else {
                 const step = this.demoProgression[this.demoIndex];
                 const prefix = isPaused ? (TranslationManager.lang === 'es' ? 'Pausa · ' : 'Paused · ') : '';
                 label.textContent = `${prefix}${step.degree} (${this.demoIndex + 1}/${this.demoProgression.length})`;
+                pct = ((this.demoIndex + 1) / this.demoProgression.length) * 100;
             }
+        }
+        if (progressFill) {
+            progressFill.style.width = `${pct.toFixed(1)}%`;
         }
     },
 
@@ -1381,6 +1441,70 @@ window.auditAllChords = function () {
     return { total: keys.length, failedCount: failed.length, sample: failed.slice(0, 20) };
 };
 
+/**
+ * Resolve an optional ?chord= URL parameter (e.g. ?chord=G, ?chord=Am7, ?chord=Dm, ?chord=Solm, ?chord=C%20Open)
+ * into the closest chord key in LibraryManager.data.chords.
+ */
+function resolveChordQuery(rawQuery) {
+    if (!rawQuery) return null;
+    const chords = LibraryManager.data.chords;
+    const keys = Object.keys(chords);
+    const trimmed = rawQuery.trim();
+    if (!trimmed) return null;
+
+    // 1. Exact case-insensitive match
+    const exact = keys.find(k => k.toLowerCase() === trimmed.toLowerCase());
+    if (exact) return exact;
+
+    // 2. Parse root (Spanish or English) + accidental + quality
+    let normalized = trimmed
+        .replace(/^(Do|Re|Mi|Fa|Sol|La|Si)/i, (m) => ({
+            do: 'C', re: 'D', mi: 'E', fa: 'F', sol: 'G', la: 'A', si: 'B'
+        }[m.toLowerCase()]))
+        .replace(/\u266f/g, '#')
+        .replace(/\u266d/g, 'b');
+
+    const match = normalized.match(/^([A-Ga-g])([#b])?(.*)$/);
+    if (!match) return null;
+
+    let root = match[1].toUpperCase() + (match[2] || '');
+    const ENHARMONIC = { Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#' };
+    if (ENHARMONIC[root]) root = ENHARMONIC[root];
+
+    let qual = (match[3] || '').trim();
+    // Strip trailing "(Open)" or "Open"
+    const wantOpen = /\b(open|abierto)\b/i.test(qual);
+    qual = qual.replace(/\b(open|abierto)\b/gi, '').trim();
+
+    const qualLower = qual.toLowerCase();
+    let targetType = 'Major';
+    if (qualLower === '' || qualLower === 'maj' || qualLower === 'mayor') targetType = 'Major';
+    else if (qualLower === 'm' || qualLower === 'min' || qualLower === 'menor' || qualLower === '-') targetType = 'm';
+    else if (qualLower === 'maj7' || qualLower === 'Δ' || qualLower === 'Δ7') targetType = 'Maj7';
+    else if (qualLower === 'mmaj7' || qualLower === 'minmaj7') targetType = 'mMaj7';
+    else if (qualLower === 'm7' || qualLower === 'min7') targetType = 'm7';
+    else if (qualLower === '7' || qualLower === 'dom7') targetType = '7';
+    else if (qualLower === 'm7b5' || qualLower === 'ø' || qualLower === 'ø7') targetType = 'm7b5';
+    else if (qualLower === 'dim7' || qualLower === '°7') targetType = 'dim7';
+    else if (qualLower === 'dim' || qualLower === '°' || qualLower === 'disminuido') targetType = 'dim';
+    else if (qualLower === 'aug' || qualLower === '+' || qualLower === 'aumentado') targetType = 'aug';
+    else if (qualLower === 'sus4' || qualLower === 'sus') targetType = 'sus4';
+    else if (qualLower === 'sus2') targetType = 'sus2';
+    else if (qualLower === '6') targetType = '6';
+    else if (qualLower === 'm6' || qualLower === 'min6') targetType = 'm6';
+
+    const prefix = targetType === 'Major' ? `${root} ` : `${root}${targetType} `;
+    const candidates = keys.filter(k => k.startsWith(prefix));
+    if (!candidates.length) return null;
+
+    // Prefer Open, then lowest Barre, then Tetrad/Triad
+    const openMatch = candidates.find(k => k.includes('Open'));
+    if (openMatch && (wantOpen || true)) return openMatch;
+    const barreMatch = candidates.find(k => k.includes('Barre'));
+    if (barreMatch) return barreMatch;
+    return candidates[0];
+}
+
 // --- BOOTSTRAP ---
 (async function bootstrap() {
     try {
@@ -1390,7 +1514,10 @@ window.auditAllChords = function () {
         uiManager.refreshDynamicLabels();
         uiManager.renderKeyFilterControls();
         uiManager.renderSelectors();
-        GuitarApp.setChord('C Open', { playAudio: false });
+
+        const params = new URLSearchParams(window.location.search);
+        const initialChord = resolveChordQuery(params.get('chord')) || 'C Open';
+        GuitarApp.setChord(initialChord, { playAudio: false });
         GuitarApp.setCameraView('pov', true);
     } catch (e) {
         console.error('Bootstrap failed:', e);

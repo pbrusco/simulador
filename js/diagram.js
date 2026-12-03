@@ -33,20 +33,20 @@ export function renderChordSVG(chordData) {
 
     // Fret number indicator if not starting at nut
     if (startFret > 1) {
-        svg += `<text x="${padLeft - 8}" y="${padTop + fretSpacing * 0.65}" text-anchor="end" fill="#a89d92" font-size="11" font-weight="600" font-family="'Manrope', sans-serif">${startFret}fr</text>`;
+        svg += `<text x="${padLeft - 8}" y="${padTop + fretSpacing * 0.65}" text-anchor="end" fill="var(--ink-muted)" font-size="11" font-weight="600" font-family="'Manrope', sans-serif">${startFret}fr</text>`;
     }
 
     // Nut or top fret line
     if (startFret === 1) {
-        svg += `<rect x="${padLeft - 1}" y="${padTop - 3}" width="${boardW + 2}" height="5" rx="1.5" fill="#f5ecd7"/>`;
+        svg += `<rect x="${padLeft - 1}" y="${padTop - 3}" width="${boardW + 2}" height="5" rx="1.5" fill="var(--diagram-nut)"/>`;
     } else {
-        svg += `<line x1="${padLeft}" y1="${padTop}" x2="${padLeft + boardW}" y2="${padTop}" stroke="#64748b" stroke-width="1.5"/>`;
+        svg += `<line x1="${padLeft}" y1="${padTop}" x2="${padLeft + boardW}" y2="${padTop}" stroke="var(--diagram-fret)" stroke-width="1.5"/>`;
     }
 
     // Horizontal fret lines
     for (let f = 1; f <= numFrets; f++) {
         const y = fretY(f);
-        svg += `<line x1="${padLeft}" y1="${y}" x2="${padLeft + boardW}" y2="${y}" stroke="rgba(148,163,184,0.4)" stroke-width="1.2"/>`;
+        svg += `<line x1="${padLeft}" y1="${y}" x2="${padLeft + boardW}" y2="${y}" stroke="var(--diagram-fret)" stroke-width="1.2"/>`;
     }
 
     // Vertical strings (thicker for bass strings 6..4)
@@ -54,9 +54,9 @@ export function renderChordSVG(chordData) {
     for (let s = 6; s >= 1; s--) {
         const x = stringX(s);
         const strokeW = s >= 4 ? 1.8 - (6 - s) * 0.2 : 1.05;
-        svg += `<line x1="${x}" y1="${padTop}" x2="${x}" y2="${padTop + boardH}" stroke="rgba(226,232,240,0.45)" stroke-width="${strokeW}"/>`;
+        svg += `<line x1="${x}" y1="${padTop}" x2="${x}" y2="${padTop + boardH}" stroke="var(--diagram-string)" stroke-width="${strokeW}"/>`;
         // String name at bottom
-        svg += `<text x="${x}" y="${padTop + boardH + 15}" text-anchor="middle" fill="#83776c" font-size="10" font-weight="500" font-family="'Manrope', sans-serif">${stringNames[6 - s]}</text>`;
+        svg += `<text x="${x}" y="${padTop + boardH + 15}" text-anchor="middle" fill="var(--ink-subtle)" font-size="10" font-weight="500" font-family="'Manrope', sans-serif">${stringNames[6 - s]}</text>`;
     }
 
     // Open (O) and Muted (X) markers above nut
@@ -65,10 +65,10 @@ export function renderChordSVG(chordData) {
         const pos = positions.find(p => p.string === s);
         if (!pos) {
             // Muted X
-            svg += `<text x="${x}" y="${padTop - 10}" text-anchor="middle" fill="#f87171" font-size="11" font-weight="700" font-family="'Manrope', sans-serif">×</text>`;
+            svg += `<text x="${x}" y="${padTop - 10}" text-anchor="middle" fill="var(--diagram-mute)" font-size="11" font-weight="700" font-family="'Manrope', sans-serif">×</text>`;
         } else if (pos.fret === 0) {
             // Open O
-            svg += `<circle cx="${x}" cy="${padTop - 13}" r="4.2" fill="none" stroke="#4ade80" stroke-width="1.6"/>`;
+            svg += `<circle cx="${x}" cy="${padTop - 13}" r="4.2" fill="none" stroke="var(--diagram-open)" stroke-width="1.6"/>`;
         }
     }
 
@@ -116,7 +116,7 @@ export function renderChordSVG(chordData) {
         const color = hasFinger ? FINGER_HEX[p.finger] : '#94a3b8';
         const label = hasFinger ? (p.finger + 1).toString() : (p.finger === -1 ? 'T' : '●');
 
-        svg += `<circle cx="${x}" cy="${y}" r="8" fill="${color}" stroke="#0f172a" stroke-width="1.2"/>`;
+        svg += `<circle cx="${x}" cy="${y}" r="8" fill="${color}" stroke="var(--diagram-dot-stroke)" stroke-width="1.2"/>`;
         svg += `<text x="${x}" y="${y + 3.5}" text-anchor="middle" fill="#12100e" font-size="10" font-weight="800" font-family="'Manrope', sans-serif">${label}</text>`;
     });
 
@@ -148,7 +148,7 @@ export function getBeginnerTip(chordData, lang = 'es') {
 
     if (isBarre) {
         return lang === 'es'
-            ? 'Cejilla: gira levemente el índice hacia su borde lateral y apoya el pulgar en el centro trasero del mástil para hacer palanca.'
+            ? 'Cejilla: girá levemente el índice hacia su borde lateral y apoyá el pulgar en el centro trasero del mástil para hacer palanca.'
             : 'Barre: roll your index finger slightly onto its bony side and press your thumb against the center-back of the neck for firm support.';
     }
 
@@ -162,29 +162,29 @@ export function getBeginnerTip(chordData, lang = 'es') {
 
     if (hasOpenStrings && hasMutedBass) {
         return lang === 'es'
-            ? 'Abre ligeramente el codo hacia el clavijero, arquea los dedos para dejar sonar las cuerdas al aire y evita la 6ª cuerda (×).'
+            ? 'Abrí ligeramente el codo hacia el clavijero, arqueá los dedos para dejar sonar las cuerdas al aire y evitá la 6ª cuerda (×).'
             : 'Open your elbow slightly toward the headstock, arch your fingers so open strings ring clearly, and avoid the muted 6th string (×).';
     }
 
     if (hasOpenStrings) {
         return lang === 'es'
-            ? 'Presiona justo detrás del traste metálico (no encima) y mantén los dedos arqueados para no apagar las cuerdas al aire.'
+            ? 'Presioná justo detrás del traste metálico (no encima) y mantené los dedos arqueados para no apagar las cuerdas al aire.'
             : 'Press just behind the fret wire (not on top of it) and keep your fingers arched so open strings ring cleanly.';
     }
 
     if (slopeStr <= -2) {
         return lang === 'es'
-            ? 'Acerca el codo al cuerpo para atacar el acorde en diagonal desde el costado, manteniendo la muñeca recta y sin tensión.'
+            ? 'Acercá el codo al cuerpo para atacar el acorde en diagonal desde el costado, manteniendo la muñeca recta y sin tensión.'
             : 'Tuck your elbow slightly toward your body to approach the chord diagonally from the side with a relaxed, straight wrist.';
     }
 
     if (slopeStr >= 2) {
         return lang === 'es'
-            ? 'Separa levemente el codo del cuerpo hacia el clavijero para que el anular y meñique alcancen las cuerdas graves cómodamente.'
+            ? 'Separá levemente el codo del cuerpo hacia el clavijero para que el anular y meñique alcancen las cuerdas graves cómodamente.'
             : 'Move your elbow slightly out toward the headstock so your ring and pinky fingers reach the bass strings comfortably.';
     }
 
     return lang === 'es'
-        ? 'Mantén el pulgar detrás del mástil frente al dedo medio y presiona justo detrás de cada traste con la punta del dedo.'
+        ? 'Mantené el pulgar detrás del mástil frente al dedo medio y presioná justo detrás de cada traste con la punta del dedo.'
         : 'Keep your thumb behind the neck opposite your middle finger and fret just behind each wire with your fingertips.';
 }

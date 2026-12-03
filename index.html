@@ -28,6 +28,21 @@
                     <span data-i18n="arpeggio">Arpegio</span>
                 </button>
             </div>
+            <div class="demo-bar studio-surface" id="demo-bar">
+                <span class="demo-label" id="demo-status-label" data-i18n="demo_label">Demo · Pachelbel</span>
+                <button class="demo-ctrl-btn" id="demo-play-btn" onclick="uiManager.toggleDemoPlay()" title="Reproducir o pausar demo de Pachelbel" aria-label="Reproducir demo">
+                    <svg id="demo-play-icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                    <span id="demo-play-text" data-i18n="demo_play">Play</span>
+                </button>
+                <button class="demo-ctrl-btn" id="demo-pause-btn" onclick="uiManager.pauseDemo()" title="Pausar demo" aria-label="Pausar demo" disabled>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                    <span data-i18n="demo_pause">Pausa</span>
+                </button>
+                <button class="demo-ctrl-btn" id="demo-stop-btn" onclick="uiManager.stopDemo()" title="Detener demo" aria-label="Detener demo" disabled>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+                    <span data-i18n="demo_stop">Stop</span>
+                </button>
+            </div>
         </div>
 
         <div id="chord-diagram" class="studio-surface">
@@ -109,6 +124,8 @@
             <span class="legend-hint" data-i18n="drag_hint">Arrastra para rotar · Rueda para zoom</span>
         </div>
     </div>
+
+    <button id="camera-coords" class="studio-surface" type="button" title="Copiar coordenadas de cámara"></button>
 
     <!-- THREE.JS IMPORT MAP (Modern r170) -->
     <script type="importmap">

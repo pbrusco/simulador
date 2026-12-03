@@ -25,6 +25,10 @@ const TranslationManager = {
             advanced: 'Advanced',
             strum: 'Strum',
             arpeggio: 'Arpeggio',
+            demo_label: 'Demo · Pachelbel',
+            demo_play: 'Play',
+            demo_pause: 'Pause',
+            demo_stop: 'Stop',
             view_lbl: 'View:',
             view_front: 'Front',
             view_pov: 'Player',
@@ -59,6 +63,10 @@ const TranslationManager = {
             advanced: 'Avanzado',
             strum: 'Rasguear',
             arpeggio: 'Arpegio',
+            demo_label: 'Demo · Pachelbel',
+            demo_play: 'Play',
+            demo_pause: 'Pausa',
+            demo_stop: 'Stop',
             view_lbl: 'Vista:',
             view_front: 'Frontal',
             view_pov: 'Guitarrista',
@@ -314,13 +322,13 @@ const GuitarApp = {
                 // True Over-The-Head Guitarist POV (matching real player looking down at their guitar):
                 // Headstock on LEFT (-X), Body on RIGHT (+X), Low E (+Z) closest to chest (bottom),
                 // High e (-Z) farthest (top), left arm passing UNDERNEATH the neck and fingers wrapping from top!
-                targetPos = new THREE.Vector3(fx + 0.9 * distScale, 5.2 * distScale, 3.8 * distScale);
-                targetLook = new THREE.Vector3(fx - 0.15, 0.15, -0.15);
+                targetPos = new THREE.Vector3(fx + 7.0 * distScale, 5.8 * distScale, 5.6 * distScale);
+                targetLook = new THREE.Vector3(fx + 0.3, 0.15, -0.15);
                 targetUp = new THREE.Vector3(0, 1, 0);
                 break;
             case 'thumb':
                 // Behind the neck looking up at the C-profile back & thumb pad
-                targetPos = new THREE.Vector3(fx - 0.6, -3.5 * distScale, 3.2 * distScale);
+                targetPos = new THREE.Vector3(fx - 1.1 * distScale, -5.8 * distScale, 6.0 * distScale);
                 targetLook = new THREE.Vector3(fx, -0.35, -0.1);
                 targetUp = new THREE.Vector3(0, 1, 0);
                 break;
@@ -334,7 +342,7 @@ const GuitarApp = {
             default:
                 // Audience / Front perspective (matching real frontal guitarist photos:
                 // body on LEFT, headstock on RIGHT, Low E on TOP, High e on BOTTOM, left arm from BELOW!)
-                targetPos = new THREE.Vector3(fx - 1.2 * distScale, 5.2 * distScale, -4.4 * distScale);
+                targetPos = new THREE.Vector3(fx - 2.0 * distScale, 8.1 * distScale, -6.9 * distScale);
                 targetLook = new THREE.Vector3(fx + 0.1, 0.15, -0.1);
                 targetUp = new THREE.Vector3(0, 1, 0);
                 break;
@@ -517,7 +525,31 @@ const GuitarApp = {
         this.hand.update(dt);
         this.guitar.update(dt);
         this.controls.update();
+        this._updateCameraCoordsHUD();
         this.renderer.render(this.scene, this.camera);
+    },
+
+    _updateCameraCoordsHUD() {
+        const el = document.getElementById('camera-coords');
+        if (!el || this._coordsCopiedUntil > performance.now()) return;
+        const fx = this.getChordFocusX();
+        const fmt = (v) => (v >= 0 ? '+' : '') + v.toFixed(2);
+        const p = this.camera.position;
+        const t = this.controls.target;
+        const text = `pos: (fx ${fmt(p.x - fx)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}) · look: (fx ${fmt(t.x - fx)}, ${t.y.toFixed(2)}, ${t.z.toFixed(2)})`;
+        if (this._lastCoordsText !== text) {
+            this._lastCoordsText = text;
+            el.textContent = text;
+        }
+        if (!el._boundCopy) {
+            el._boundCopy = true;
+            el.addEventListener('click', () => {
+                if (navigator.clipboard) navigator.clipboard.writeText(el.textContent).catch(() => {});
+                this._coordsCopiedUntil = performance.now() + 1200;
+                el.textContent = UI.lang === 'es' ? 'Coordenadas copiadas' : 'Coordinates copied';
+                this._lastCoordsText = '';
+            });
+        }
     },
 
     onResize() {
@@ -634,6 +666,109 @@ const uiManager = {
 
     playArpeggio() {
         GuitarApp.playCurrentChord('arpeggio');
+    },
+
+    // --- PACHELBEL DEMO CONTROLLER ---
+    demoProgression: [
+        { key: 'D Open', degree: 'I' },
+        { key: 'A Open', degree: 'V' },
+        { key: 'Bm (Barre 2fr)', degree: 'vi' },
+        { key: 'F#m (Barre 2fr)', degree: 'iii' },
+        { key: 'G Open', degree: 'IV' },
+        { key: 'D Open', degree: 'I' },
+        { key: 'G Open', degree: 'IV' },
+        { key: 'A Open', degree: 'V' },
+    ],
+    demoState: 'stopped', // 'stopped' | 'playing' | 'paused'
+    demoIndex: 0,
+    _demoStepTimer: null,
+    _demoAudioTimer: null,
+
+    _clearDemoTimers() {
+        if (this._demoStepTimer) {
+            clearTimeout(this._demoStepTimer);
+            this._demoStepTimer = null;
+        }
+        if (this._demoAudioTimer) {
+            clearTimeout(this._demoAudioTimer);
+            this._demoAudioTimer = null;
+        }
+    },
+
+    toggleDemoPlay() {
+        if (this.demoState === 'playing') {
+            this.pauseDemo();
+            return;
+        }
+        this.demoState = 'playing';
+        this._runDemoStep();
+    },
+
+    pauseDemo() {
+        if (this.demoState !== 'playing') return;
+        this._clearDemoTimers();
+        this.demoState = 'paused';
+        this._updateDemoUI();
+    },
+
+    stopDemo() {
+        this._clearDemoTimers();
+        this.demoState = 'stopped';
+        this.demoIndex = 0;
+        this._updateDemoUI();
+    },
+
+    _runDemoStep() {
+        if (this.demoState !== 'playing') return;
+        const step = this.demoProgression[this.demoIndex];
+        if (!step) return;
+
+        GuitarApp.setChord(step.key, { playAudio: false });
+        this._updateDemoUI();
+
+        this._demoAudioTimer = setTimeout(() => {
+            if (this.demoState === 'playing') {
+                GuitarApp.playCurrentChord('arpeggio');
+            }
+        }, 160);
+
+        this._demoStepTimer = setTimeout(() => {
+            if (this.demoState !== 'playing') return;
+            this.demoIndex = (this.demoIndex + 1) % this.demoProgression.length;
+            this._runDemoStep();
+        }, 2350);
+    },
+
+    _updateDemoUI() {
+        const bar = document.getElementById('demo-bar');
+        const label = document.getElementById('demo-status-label');
+        const playBtn = document.getElementById('demo-play-btn');
+        const pauseBtn = document.getElementById('demo-pause-btn');
+        const stopBtn = document.getElementById('demo-stop-btn');
+        const isPlaying = this.demoState === 'playing';
+        const isPaused = this.demoState === 'paused';
+
+        if (bar) bar.classList.toggle('is-playing', isPlaying);
+        if (playBtn) {
+            playBtn.classList.toggle('active', isPlaying);
+            playBtn.disabled = isPlaying;
+        }
+        if (pauseBtn) {
+            pauseBtn.classList.toggle('active', isPaused);
+            pauseBtn.disabled = !isPlaying;
+        }
+        if (stopBtn) {
+            stopBtn.disabled = this.demoState === 'stopped';
+        }
+        if (label) {
+            if (this.demoState === 'stopped') {
+                label.textContent = TranslationManager.t('demo_label');
+            } else {
+                const step = this.demoProgression[this.demoIndex];
+                const prefix = isPaused ? (TranslationManager.lang === 'es' ? 'Pausa' : 'Paused') : 'Pachelbel';
+                label.textContent = `${prefix} · ${step.degree} (${this.demoIndex + 1}/${this.demoProgression.length})`;
+            }
+        }
     },
 
     toggleMute() {

@@ -5,9 +5,9 @@
     --surface-raised: #26201c;
     --surface-hover: #322a24;
 
-    --ink: #f4ede2;
-    --ink-muted: #a69888;
-    --ink-subtle: #786c5f;
+    --ink: #f0ede8;
+    --ink-muted: #a89d92;
+    --ink-subtle: #83776c;
 
     --accent: #d4924a;
     --accent-hover: #e2a45e;
@@ -518,11 +518,11 @@ button:focus-visible {
 #beginner-tip {
     margin: 0;
     padding: 8px 16px;
-    font-size: 13px;
+    font-size: 13.5px;
     color: var(--ink);
     line-height: 1.45;
     text-align: center;
-    max-width: 660px;
+    max-width: 56ch;
 }
 
 #finger-legend {
@@ -583,7 +583,7 @@ button:focus-visible {
         left: 12px;
         right: 12px;
         width: auto;
-        max-height: 46dvh;
+        max-height: 44dvh;
         flex-direction: column-reverse;
     }
     #top-monitor-container {
@@ -591,12 +591,36 @@ button:focus-visible {
         right: 12px;
         left: 12px;
         justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+    }
+    .monitor-pill-group {
+        align-items: flex-start;
+        min-width: 0;
+        flex: 1;
     }
     #chord-monitor {
-        font-size: 28px;
-        padding: 8px 16px;
+        font-size: 22px;
+        padding: 8px 12px;
+        max-width: 100%;
     }
-    #bottom-guide {
+    .audio-actions,
+    .demo-bar {
+        flex-wrap: wrap;
+    }
+    .demo-label {
+        display: none;
+    }
+    #chord-diagram {
+        padding: 6px 6px 4px 6px;
+        flex-shrink: 0;
+    }
+    .chord-svg {
+        width: 112px;
+        height: auto;
+    }
+    #bottom-guide,
+    #camera-coords {
         display: none;
     }
 }

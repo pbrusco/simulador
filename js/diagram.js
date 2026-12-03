@@ -33,7 +33,7 @@ export function renderChordSVG(chordData) {
 
     // Fret number indicator if not starting at nut
     if (startFret > 1) {
-        svg += `<text x="${padLeft - 8}" y="${padTop + fretSpacing * 0.65}" text-anchor="end" fill="#94a3b8" font-size="11" font-weight="600" font-family="Inter, sans-serif">${startFret}fr</text>`;
+        svg += `<text x="${padLeft - 8}" y="${padTop + fretSpacing * 0.65}" text-anchor="end" fill="#a89d92" font-size="11" font-weight="600" font-family="'Manrope', sans-serif">${startFret}fr</text>`;
     }
 
     // Nut or top fret line
@@ -56,7 +56,7 @@ export function renderChordSVG(chordData) {
         const strokeW = s >= 4 ? 1.8 - (6 - s) * 0.2 : 1.05;
         svg += `<line x1="${x}" y1="${padTop}" x2="${x}" y2="${padTop + boardH}" stroke="rgba(226,232,240,0.45)" stroke-width="${strokeW}"/>`;
         // String name at bottom
-        svg += `<text x="${x}" y="${padTop + boardH + 15}" text-anchor="middle" fill="#64748b" font-size="10" font-weight="500" font-family="Inter, sans-serif">${stringNames[6 - s]}</text>`;
+        svg += `<text x="${x}" y="${padTop + boardH + 15}" text-anchor="middle" fill="#83776c" font-size="10" font-weight="500" font-family="'Manrope', sans-serif">${stringNames[6 - s]}</text>`;
     }
 
     // Open (O) and Muted (X) markers above nut
@@ -65,7 +65,7 @@ export function renderChordSVG(chordData) {
         const pos = positions.find(p => p.string === s);
         if (!pos) {
             // Muted X
-            svg += `<text x="${x}" y="${padTop - 10}" text-anchor="middle" fill="#f87171" font-size="11" font-weight="700" font-family="Inter, sans-serif">×</text>`;
+            svg += `<text x="${x}" y="${padTop - 10}" text-anchor="middle" fill="#f87171" font-size="11" font-weight="700" font-family="'Manrope', sans-serif">×</text>`;
         } else if (pos.fret === 0) {
             // Open O
             svg += `<circle cx="${x}" cy="${padTop - 13}" r="4.2" fill="none" stroke="#4ade80" stroke-width="1.6"/>`;
@@ -97,7 +97,7 @@ export function renderChordSVG(chordData) {
             const color = FINGER_HEX[fIdx] || '#3b82f6';
 
             svg += `<rect x="${minX - 8}" y="${y - 7}" width="${(maxX - minX) + 16}" height="14" rx="7" fill="${color}" fill-opacity="0.88"/>`;
-            svg += `<text x="${(minX + maxX) / 2}" y="${y + 3.5}" text-anchor="middle" fill="#0f172a" font-size="10" font-weight="800" font-family="Inter, sans-serif">${fIdx + 1}</text>`;
+            svg += `<text x="${(minX + maxX) / 2}" y="${y + 3.5}" text-anchor="middle" fill="#12100e" font-size="10" font-weight="800" font-family="'Manrope', sans-serif">${fIdx + 1}</text>`;
             drawnBarreKeys.add(key);
         }
     });
@@ -117,7 +117,7 @@ export function renderChordSVG(chordData) {
         const label = hasFinger ? (p.finger + 1).toString() : (p.finger === -1 ? 'T' : '●');
 
         svg += `<circle cx="${x}" cy="${y}" r="8" fill="${color}" stroke="#0f172a" stroke-width="1.2"/>`;
-        svg += `<text x="${x}" y="${y + 3.5}" text-anchor="middle" fill="#0f172a" font-size="10" font-weight="800" font-family="Inter, sans-serif">${label}</text>`;
+        svg += `<text x="${x}" y="${y + 3.5}" text-anchor="middle" fill="#12100e" font-size="10" font-weight="800" font-family="'Manrope', sans-serif">${label}</text>`;
     });
 
     svg += `</svg>`;

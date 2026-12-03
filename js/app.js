@@ -288,11 +288,15 @@ const GuitarApp = {
      * frame whatever fret region the chord is played in!
      */
     getChordFocusX() {
-        if (!this.currentChordName || !LibraryManager.data.chords[this.currentChordName]) {
-            return -4.5;
+        let rawNotes = this.customPositions;
+        if (!rawNotes) {
+            if (!this.currentChordName || !LibraryManager.data.chords[this.currentChordName]) {
+                return -4.5;
+            }
+            const chordObj = LibraryManager.data.chords[this.currentChordName];
+            rawNotes = chordObj.positions || chordObj;
         }
-        const chordObj = LibraryManager.data.chords[this.currentChordName];
-        const notes = (chordObj.positions || chordObj).filter(n => n.fret > 0);
+        const notes = rawNotes.filter(n => n.fret > 0);
         if (!notes.length) return -4.5;
 
         let sumX = 0;
@@ -374,6 +378,7 @@ const GuitarApp = {
         const chordData = LibraryManager.data.chords[name];
         if (!chordData) return;
 
+        this.customPositions = null;
         this.currentChordName = name;
 
         uiManager.updateUIForChord(name);
@@ -392,7 +397,30 @@ const GuitarApp = {
         }
     },
 
+    setCustomPose(displayTitle, positions, tags = []) {
+        this.customPositions = positions;
+        const monitor = document.getElementById('chord-monitor');
+        if (monitor) monitor.textContent = displayTitle;
+
+        uiManager.renderCustomDiagram(positions, tags);
+        this.updatePositions(positions);
+
+        if (this.currentView && !this.cameraAnim) {
+            const fx = this.getChordFocusX();
+            if (Math.abs(fx - this.controls.target.x) > 2.4) {
+                this.setCameraView(this.currentView, false);
+            }
+        }
+    },
+
     playCurrentChord(mode = 'strum') {
+        if (this.customPositions) {
+            SoundManager.playChord({ positions: this.customPositions }, {
+                mode,
+                onStringPluck: (stringNum) => this.guitar.pluckString(stringNum)
+            });
+            return;
+        }
         const chordData = LibraryManager.data.chords[this.currentChordName];
         if (!chordData) return;
         SoundManager.playChord(chordData, {
@@ -401,14 +429,16 @@ const GuitarApp = {
         });
     },
 
-    updatePositions() {
-        const name = this.currentChordName;
-        if (!name || !LibraryManager.data.chords[name]) return;
+    updatePositions(customNotes = null) {
+        let chordNotes = customNotes || this.customPositions;
+        if (!chordNotes) {
+            const name = this.currentChordName;
+            if (!name || !LibraryManager.data.chords[name]) return;
+            const chordObj = LibraryManager.data.chords[name];
+            chordNotes = chordObj.positions || chordObj;
+        }
 
         this.markerGroup.clear();
-
-        const chordObj = LibraryManager.data.chords[name];
-        const chordNotes = chordObj.positions || chordObj;
 
         // Track fretted notes per finger to draw barre highlight if needed
         const fingerGroups = [[], [], [], []];
@@ -668,7 +698,7 @@ const uiManager = {
         GuitarApp.playCurrentChord('arpeggio');
     },
 
-    // --- PACHELBEL DEMO CONTROLLER ---
+    // --- DEMO CONTROLLER (Pachelbel & Por Seguir) ---
     demoProgression: [
         { key: 'D Open', degree: 'I' },
         { key: 'A Open', degree: 'V' },
@@ -679,6 +709,10 @@ const uiManager = {
         { key: 'G Open', degree: 'IV' },
         { key: 'A Open', degree: 'V' },
     ],
+    selectedDemo: 'pachelbel', // 'pachelbel' | 'por-seguir'
+    demoSpeed: 1.0,
+    demoSpeeds: [1.0, 0.75, 0.5],
+    porSeguirData: null,
     demoState: 'stopped', // 'stopped' | 'playing' | 'paused'
     demoIndex: 0,
     _demoStepTimer: null,
@@ -695,13 +729,49 @@ const uiManager = {
         }
     },
 
-    toggleDemoPlay() {
+    selectDemo(demoId) {
+        this.stopDemo();
+        this.selectedDemo = demoId;
+        this.demoIndex = 0;
+        const sel = document.getElementById('demo-select');
+        if (sel && sel.value !== demoId) sel.value = demoId;
+        this._updateDemoUI();
+    },
+
+    cycleDemoSpeed() {
+        const idx = this.demoSpeeds.indexOf(this.demoSpeed);
+        this.demoSpeed = this.demoSpeeds[(idx + 1) % this.demoSpeeds.length];
+        const btn = document.getElementById('demo-speed-btn');
+        if (btn) btn.textContent = `${this.demoSpeed}×`;
+    },
+
+    async _ensurePorSeguirLoaded() {
+        if (this.porSeguirData) return this.porSeguirData;
+        const res = await fetch('./js/demos/por-seguir.json');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        this.porSeguirData = await res.json();
+        return this.porSeguirData;
+    },
+
+    async toggleDemoPlay() {
         if (this.demoState === 'playing') {
             this.pauseDemo();
             return;
         }
-        this.demoState = 'playing';
-        this._runDemoStep();
+        SoundManager.init();
+        if (this.selectedDemo === 'por-seguir') {
+            try {
+                await this._ensurePorSeguirLoaded();
+            } catch (err) {
+                console.error('Failed to load Por Seguir demo:', err);
+                return;
+            }
+            this.demoState = 'playing';
+            this._runScoreEvent();
+        } else {
+            this.demoState = 'playing';
+            this._runDemoStep();
+        }
     },
 
     pauseDemo() {
@@ -713,8 +783,13 @@ const uiManager = {
 
     stopDemo() {
         this._clearDemoTimers();
+        SoundManager.cancelScheduled();
+        const wasCustom = GuitarApp.customPositions !== null;
         this.demoState = 'stopped';
         this.demoIndex = 0;
+        if (wasCustom && GuitarApp.currentChordName) {
+            GuitarApp.setChord(GuitarApp.currentChordName, { playAudio: false });
+        }
         this._updateDemoUI();
     },
 
@@ -736,7 +811,38 @@ const uiManager = {
             if (this.demoState !== 'playing') return;
             this.demoIndex = (this.demoIndex + 1) % this.demoProgression.length;
             this._runDemoStep();
-        }, 2350);
+        }, Math.round(2350 / this.demoSpeed));
+    },
+
+    _runScoreEvent() {
+        if (this.demoState !== 'playing' || !this.porSeguirData) return;
+        const events = this.porSeguirData.events;
+        const ev = events[this.demoIndex];
+        if (!ev) return;
+
+        const chordLabel = TranslationManager.translateChordName(ev.chord);
+        const measureLabel = TranslationManager.lang === 'es' ? `c.${ev.m}` : `m.${ev.m}`;
+        GuitarApp.setCustomPose(
+            `Por Seguir · ${chordLabel}`,
+            ev.positions,
+            ['6/8', `${measureLabel}/${this.porSeguirData.measures}`]
+        );
+        this._updateDemoUI();
+
+        SoundManager.playNotes(ev.attack, {
+            onStringPluck: (stringNum) => GuitarApp.guitar.pluckString(stringNum)
+        });
+
+        const nextIdx = (this.demoIndex + 1) % events.length;
+        const deltaSec = nextIdx > this.demoIndex
+            ? Math.max(0.08, events[nextIdx].t - ev.t)
+            : Math.max(0.4, (this.porSeguirData.duration - ev.t));
+
+        this._demoStepTimer = setTimeout(() => {
+            if (this.demoState !== 'playing') return;
+            this.demoIndex = nextIdx;
+            this._runScoreEvent();
+        }, Math.round((deltaSec * 1000) / this.demoSpeed));
     },
 
     _updateDemoUI() {
@@ -762,11 +868,16 @@ const uiManager = {
         }
         if (label) {
             if (this.demoState === 'stopped') {
-                label.textContent = TranslationManager.t('demo_label');
+                label.textContent = '';
+            } else if (this.selectedDemo === 'por-seguir' && this.porSeguirData) {
+                const ev = this.porSeguirData.events[this.demoIndex];
+                const prefix = isPaused ? (TranslationManager.lang === 'es' ? 'Pausa · ' : 'Paused · ') : '';
+                const mLbl = TranslationManager.lang === 'es' ? 'c.' : 'm.';
+                label.textContent = `${prefix}${mLbl}${ev.m}/${this.porSeguirData.measures}`;
             } else {
                 const step = this.demoProgression[this.demoIndex];
-                const prefix = isPaused ? (TranslationManager.lang === 'es' ? 'Pausa' : 'Paused') : 'Pachelbel';
-                label.textContent = `${prefix} · ${step.degree} (${this.demoIndex + 1}/${this.demoProgression.length})`;
+                const prefix = isPaused ? (TranslationManager.lang === 'es' ? 'Pausa · ' : 'Paused · ') : '';
+                label.textContent = `${prefix}${step.degree} (${this.demoIndex + 1}/${this.demoProgression.length})`;
             }
         }
     },
@@ -1218,11 +1329,41 @@ const uiManager = {
         if (tipEl) {
             tipEl.textContent = getBeginnerTip(fullChord, TranslationManager.lang);
         }
+    },
+
+    renderCustomDiagram(positions, tags = []) {
+        const fakeChord = { positions, tags };
+        const fingerList = document.getElementById('finger-list');
+        if (fingerList) {
+            fingerList.innerHTML = tags.map(t => `<span>${t}</span>`).join('');
+        }
+        const svgHost = document.getElementById('fretboard-svg');
+        if (svgHost) {
+            svgHost.innerHTML = renderChordSVG(fakeChord);
+        }
+        const tipEl = document.getElementById('beginner-tip');
+        if (tipEl) {
+            tipEl.textContent = getBeginnerTip(fakeChord, TranslationManager.lang);
+        }
     }
 };
 
 window.libraryManager = LibraryManager;
 window.uiManager = uiManager;
+window.auditDemo = async function (demoId = 'por-seguir') {
+    const res = await fetch(`./js/demos/${demoId}.json`);
+    const data = await res.json();
+    const failed = [];
+    for (let i = 0; i < data.events.length; i++) {
+        const ev = data.events[i];
+        GuitarApp.hand.poseForChord(ev.positions);
+        const violations = GuitarApp.hand.auditCurrentPose(ev.positions);
+        if (violations.length > 0) {
+            failed.push({ idx: i, measure: ev.m, chord: ev.chord, violations });
+        }
+    }
+    return { total: data.events.length, failedCount: failed.length, sample: failed.slice(0, 15) };
+};
 window.auditAllChords = function () {
     const prevChord = GuitarApp.currentChordName;
     const failed = [];

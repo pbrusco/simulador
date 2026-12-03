@@ -324,6 +324,31 @@ export const SoundManager = {
                 scheduleNote(n, startAfter + idx * 0.26, 0.65);
             });
         }
+    },
+
+    /**
+     * Play an arbitrary polyphonic set of plucked notes [{ s: string, f: fret }]
+     * without cancelling already-ringing notes (essential for fingerstyle scores).
+     */
+    playNotes(notes, { onStringPluck = null } = {}) {
+        if (!notes || !notes.length) return;
+        const microRoll = notes.length >= 3 ? 0.012 : 0;
+        const gainLevel = notes.length >= 4 ? 0.52 : (notes.length >= 2 ? 0.60 : 0.68);
+        notes.forEach((n, idx) => {
+            const midi = this.STRING_BASE_MIDI[n.s] + n.f;
+            const delaySec = idx * microRoll;
+            if (!this.muted) {
+                this.playMidiNote(midi, delaySec, gainLevel);
+            }
+            if (onStringPluck) {
+                if (delaySec <= 0) {
+                    onStringPluck(n.s);
+                } else {
+                    const timerId = setTimeout(() => onStringPluck(n.s), delaySec * 1000);
+                    this.activeTimers.push(timerId);
+                }
+            }
+        });
     }
 };
 

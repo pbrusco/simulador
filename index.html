@@ -29,8 +29,13 @@
                 </button>
             </div>
             <div class="demo-bar studio-surface" id="demo-bar">
-                <span class="demo-label" id="demo-status-label" data-i18n="demo_label">Demo · Pachelbel</span>
-                <button class="demo-ctrl-btn" id="demo-play-btn" onclick="uiManager.toggleDemoPlay()" title="Reproducir o pausar demo de Pachelbel" aria-label="Reproducir demo">
+                <select id="demo-select" class="demo-select" onchange="uiManager.selectDemo(this.value)" aria-label="Seleccionar demo">
+                    <option value="pachelbel">Demo · Pachelbel</option>
+                    <option value="por-seguir">Demo · Por Seguir</option>
+                </select>
+                <span class="demo-label" id="demo-status-label"></span>
+                <button class="demo-ctrl-btn" id="demo-speed-btn" onclick="uiManager.cycleDemoSpeed()" title="Velocidad de reproducción">1×</button>
+                <button class="demo-ctrl-btn" id="demo-play-btn" onclick="uiManager.toggleDemoPlay()" title="Reproducir demo" aria-label="Reproducir demo">
                     <svg id="demo-play-icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                     <span id="demo-play-text" data-i18n="demo_play">Play</span>
                 </button>
